@@ -9,13 +9,10 @@ import { assign, fromPromise, setup } from "xstate";
 import { useMachine } from "@xstate/react";
 import {
   AlertCircle,
-  BookOpen,
   Building2,
-  Cable,
   Check,
   Copy,
   Github,
-  GitPullRequest,
   KeyRound,
   LockKeyhole,
   LogOut,
@@ -29,7 +26,6 @@ import {
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { Button } from "./components/ui/button";
-import { Alert, AlertDescription } from "./components/ui/alert";
 import { Toggle } from "./Toggle";
 import { Brand, Endpoint } from "./App";
 import { words as w } from "../content/live";
@@ -54,12 +50,6 @@ type OrgSummary = {
   base_role: RoleName;
 };
 
-type ConnectedApp = {
-  app_name: string;
-  status: "connected" | "not_linked" | "revoked";
-  updated_at: number;
-};
-
 type UserSession = {
   authenticated: boolean;
   oauth_configured: boolean;
@@ -67,7 +57,6 @@ type UserSession = {
   user?: { handle: string; email?: string | null };
   default_org_id?: string | null;
   orgs?: OrgSummary[];
-  connected_apps?: ConnectedApp[];
 };
 
 type GithubRepoItem = {
@@ -88,30 +77,6 @@ type ProjectItem = {
   prod_workspace_label?: string | null;
   role: RoleName;
   permissions: Permissions;
-  pending_reviews: number;
-  current_decisions: number;
-};
-
-type ReviewCard = {
-  review_id: string;
-  title: string;
-  author_handle: string;
-  harness: string;
-  summary: string;
-  checks: { name: string; status: string }[];
-  status: string;
-  decided_by?: string | null;
-  decision_note?: string | null;
-};
-
-type DecisionItem = {
-  decision_id: string;
-  title: string;
-  rationale: string;
-  source: string;
-  status: "current" | "superseded";
-  supersedes_id?: string | null;
-  created_by: string;
 };
 
 type TeamMember = {
@@ -144,6 +109,7 @@ type BindingItem = {
   target_ref: string;
   secret_fingerprint: string;
   allowed_actions: string[];
+  allowed_collections?: string[];
 };
 
 type LeaseResponse = {
@@ -151,6 +117,7 @@ type LeaseResponse = {
   lease_token: string;
   lane: "dev_test" | "prod";
   scopes: string[];
+  collections?: string[];
 };
 
 const client = new QueryClient({
@@ -246,7 +213,6 @@ const ROLE_LABEL: Record<RoleName, string> = {
   reviewer: w.roleReviewer,
 };
 
-const APP_LIST = ["Antigravity", "Claude Code", "Codex", "Cursor"] as const;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 
@@ -359,11 +325,8 @@ export default function Live() {
 }
 
 const sections = [
-  ["reviews", "Review", GitPullRequest],
-  ["decisions", "Decisions", BookOpen],
-  ["team", "Teammates", Users],
-  ["keys", "Keys", KeyRound],
-  ["tools", "Tools", Cable],
+  ["team", w.tabTeam, Users],
+  ["keys", w.tabKeys, KeyRound],
 ] as const;
 
 function Desk({
@@ -381,14 +344,12 @@ function Desk({
         default_org_id?: string | null;
         github_repo_access?: boolean;
         orgs: OrgSummary[];
-        connected_apps: ConnectedApp[];
       }>("me", "GET", undefined, signal),
     initialData: {
       user: initialSession.user!,
       default_org_id: initialSession.default_org_id,
       github_repo_access: initialSession.github_repo_access,
       orgs: initialSession.orgs ?? [],
-      connected_apps: initialSession.connected_apps ?? [],
     },
   });
 
@@ -532,7 +493,7 @@ function Desk({
           <p role="status">{w.checking}</p>
         </article>
       ) : (
-        <Tabs key={`${effectiveOrgId}:${project.repo}`} defaultValue="reviews" className="layout">
+        <Tabs key={`${effectiveOrgId}:${project.repo}`} defaultValue="team" className="layout">
           <aside>
             <div className="acs-side-head">
               <label htmlFor="org">
@@ -614,10 +575,14 @@ function Desk({
             <section>
               <strong>{ROLE_LABEL[project.role]}</strong>
               <p>
-                ACS + Studio Kit
-                {project.permissions.dev_ledger_and_test_data && ` · ${w.colDev}`}
-                {project.permissions.live_app_data && ` · ${w.colLive}`}
-                {project.permissions.publisher && ` · ${w.colPub}`}
+                {[
+                  project.permissions.dev_ledger_and_test_data && w.colDev,
+                  project.permissions.working_key_lease && w.colLease,
+                  project.permissions.live_app_data && w.colLive,
+                  project.permissions.publisher && w.colPub,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             </section>
           </aside>
@@ -626,16 +591,8 @@ function Desk({
             <small>
               {activeOrg?.name} / {project.repo}
             </small>
-            <TabsContent value="reviews">
-              <h1>Review</h1>
-              <ReviewsPanel orgId={effectiveOrgId} project={project} />
-            </TabsContent>
-            <TabsContent value="decisions">
-              <h1>Decisions</h1>
-              <DecisionsPanel orgId={effectiveOrgId} project={project} />
-            </TabsContent>
             <TabsContent value="team">
-              <h1>Teammates</h1>
+              <h1>{w.tabTeam}</h1>
               <TeamPanel
                 orgId={effectiveOrgId}
                 project={project}
@@ -643,12 +600,8 @@ function Desk({
               />
             </TabsContent>
             <TabsContent value="keys">
-              <h1>Keys</h1>
+              <h1>{w.tabKeys}</h1>
               <KeysPanel orgId={effectiveOrgId} project={project} />
-            </TabsContent>
-            <TabsContent value="tools">
-              <h1>Tools</h1>
-              <ToolsPanel apps={meQuery.data.connected_apps} />
             </TabsContent>
           </article>
         </Tabs>
@@ -1343,297 +1296,6 @@ function AddProjectForm({
   );
 }
 
-function ReviewsPanel({
-  orgId,
-  project,
-}: {
-  orgId: string;
-  project: ProjectItem;
-}) {
-  const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
-  const [formErr, setFormErr] = useState("");
-  const basePath = `orgs/${orgId}/projects/${project.repo}`;
-  const queryKey = ["reviews", orgId, project.repo];
-  const q = useQuery({
-    queryKey,
-    queryFn: ({ signal }) =>
-      api<{ reviews: ReviewCard[] }>(`${basePath}/reviews`, "GET", undefined, signal),
-  });
-
-  const createReview = useMutation({
-    mutationFn: () =>
-      api(`${basePath}/reviews`, "POST", {
-        title: title.trim(),
-        summary: summary.trim(),
-        harness: "Antigravity",
-      }),
-    onSuccess: () => {
-      setFormErr("");
-      setTitle("");
-      setSummary("");
-      void client.invalidateQueries({ queryKey });
-      void client.invalidateQueries({ queryKey: ["projects", orgId] });
-    },
-    onError: (err: Error) => setFormErr(err.message || w.unsaved),
-  });
-
-  const decide = useMutation({
-    mutationFn: ({
-      reviewId,
-      decision,
-    }: {
-      reviewId: string;
-      decision: "approve_and_merge" | "approve_visual" | "request_changes";
-    }) =>
-      api(`${basePath}/reviews/${reviewId}/decision`, "POST", { decision }),
-    onSuccess: () => setFormErr(""),
-    onError: (err: Error) => setFormErr(err.message || w.unsaved),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey });
-      void client.invalidateQueries({ queryKey: ["projects", orgId] });
-    },
-  });
-
-  if (q.isPending) return <p role="status">Loading…</p>;
-  if (q.isError)
-    return (
-      <ErrorBanner
-        message={(q.error as Error)?.message || w.error}
-        onRetry={() => void q.refetch()}
-      />
-    );
-
-  const canMerge = project.role === "owner" || project.role === "admin";
-  const isReviewer = project.role === "reviewer";
-
-  function submitReview() {
-    if (createReview.isPending) return;
-    if (!title.trim()) {
-      setFormErr(w.reviewTitleEmptyError);
-      return;
-    }
-    setFormErr("");
-    createReview.mutate();
-  }
-
-  return (
-    <>
-      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
-      {!isReviewer && (
-        <form
-          className="acs-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitReview();
-          }}
-        >
-          <input
-            aria-label={w.reviewTitleLabel}
-            placeholder={w.reviewTitleLabel}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <input
-            aria-label={w.reviewSummaryLabel}
-            placeholder={w.reviewSummaryLabel}
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-          />
-          <Button type="submit" disabled={createReview.isPending}>
-            <Plus /> {createReview.isPending ? w.addingBtn : w.openReview}
-          </Button>
-        </form>
-      )}
-      {!q.data.reviews.length && <p>{w.noReviews}</p>}
-      {q.data.reviews.map((rev) => (
-        <div className="tool" key={rev.review_id}>
-          <small>
-            @{rev.author_handle} · {rev.harness} · {rev.status}
-          </small>
-          <h3>{rev.title}</h3>
-          {rev.summary && <p>{rev.summary}</p>}
-          <div className="row acs-pills">
-            {rev.checks.map((c) => (
-              <span className="acs-pill ok" key={c.name}>
-                <Check /> {c.name}
-              </span>
-            ))}
-          </div>
-          {rev.status === "pending" && (
-            <div className="row actions">
-              {canMerge && (
-                <sakuga-button
-                  disabled={decide.isPending}
-                  onClick={() =>
-                    decide.mutate({
-                      reviewId: rev.review_id,
-                      decision: "approve_and_merge",
-                    })
-                  }
-                >
-                  {w.approveMerge}
-                </sakuga-button>
-              )}
-              {isReviewer && (
-                <sakuga-button
-                  disabled={decide.isPending}
-                  onClick={() =>
-                    decide.mutate({
-                      reviewId: rev.review_id,
-                      decision: "approve_visual",
-                    })
-                  }
-                >
-                  {w.approveVisual}
-                </sakuga-button>
-              )}
-              <Button
-                variant="outline"
-                disabled={decide.isPending}
-                onClick={() =>
-                  decide.mutate({
-                    reviewId: rev.review_id,
-                    decision: "request_changes",
-                  })
-                }
-              >
-                {w.requestChanges}
-              </Button>
-            </div>
-          )}
-        </div>
-      ))}
-    </>
-  );
-}
-
-function DecisionsPanel({
-  orgId,
-  project,
-}: {
-  orgId: string;
-  project: ProjectItem;
-}) {
-  const [title, setTitle] = useState("");
-  const [rationale, setRationale] = useState("");
-  const [supersedesId, setSupersedesId] = useState("");
-  const [formErr, setFormErr] = useState("");
-  const basePath = `orgs/${orgId}/projects/${project.repo}`;
-  const queryKey = ["decisions", orgId, project.repo];
-  const q = useQuery({
-    queryKey,
-    queryFn: ({ signal }) =>
-      api<{ decisions: DecisionItem[] }>(
-        `${basePath}/decisions`,
-        "GET",
-        undefined,
-        signal,
-      ),
-  });
-
-  const save = useMutation({
-    mutationFn: () =>
-      api(`${basePath}/decisions`, "POST", {
-        title: title.trim(),
-        rationale: rationale.trim(),
-        supersedes_id: supersedesId || null,
-      }),
-    onSuccess: () => {
-      setFormErr("");
-      setTitle("");
-      setRationale("");
-      setSupersedesId("");
-      void client.invalidateQueries({ queryKey });
-    },
-    onError: (err: Error) => setFormErr(err.message || w.unsaved),
-  });
-
-  if (q.isPending) return <p role="status">Loading…</p>;
-  if (q.isError)
-    return (
-      <ErrorBanner
-        message={(q.error as Error)?.message || w.error}
-        onRetry={() => void q.refetch()}
-      />
-    );
-
-  const currentItems = q.data.decisions.filter((d) => d.status === "current");
-
-  function submitDecision() {
-    if (save.isPending) return;
-    if (!title.trim()) {
-      setFormErr(w.decisionTitleEmptyError);
-      return;
-    }
-    setFormErr("");
-    save.mutate();
-  }
-
-  return (
-    <>
-      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
-      {project.role !== "reviewer" && (
-        <form
-          className="acs-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitDecision();
-          }}
-        >
-          <input
-            aria-label={w.decisionTitleLabel}
-            placeholder={w.decisionTitleLabel}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <input
-            aria-label={w.decisionNoteLabel}
-            placeholder={w.decisionNoteLabel}
-            value={rationale}
-            onChange={(e) => setRationale(e.target.value)}
-          />
-          {currentItems.length > 0 && (
-            <select
-              aria-label={w.replacesLabel}
-              value={supersedesId}
-              onChange={(e) => setSupersedesId(e.target.value)}
-            >
-              <option value="">{w.noneOption}</option>
-              {currentItems.map((d) => (
-                <option key={d.decision_id} value={d.decision_id}>
-                  {d.title}
-                </option>
-              ))}
-            </select>
-          )}
-          <sakuga-button disabled={save.isPending} onClick={submitDecision}>
-            {save.isPending ? w.savingBtn : w.saveDecision}
-          </sakuga-button>
-        </form>
-      )}
-      {!q.data.decisions.length && <p>{w.noDecisions}</p>}
-      {q.data.decisions.map((dec) => (
-        <div
-          className={dec.status === "superseded" ? "tool muted" : "tool"}
-          key={dec.decision_id}
-        >
-          <small>
-            {dec.status === "current" ? w.currentBadge : w.supersededBadge} · @
-            {dec.created_by}
-          </small>
-          <h3 className={dec.status === "superseded" ? "acs-strike" : undefined}>
-            {dec.title}
-          </h3>
-          {dec.rationale && <p>{dec.rationale}</p>}
-        </div>
-      ))}
-    </>
-  );
-}
-
 function TeamPanel({
   orgId,
   project,
@@ -1910,13 +1572,41 @@ function TeamPanel({
   );
 }
 
+function splitCollections(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) {
+  const [lane, setLane] = useState<"dev_test" | "prod">("dev_test");
+  const [targetRef, setTargetRef] = useState("");
+  const [upstreamSecret, setUpstreamSecret] = useState("");
+  const [allowedCollections, setAllowedCollections] = useState(
+    "dev_memory, dev_decisions, test_*",
+  );
+  const [allowRead, setAllowRead] = useState(true);
+  const [allowWrite, setAllowWrite] = useState(true);
+  const [allowEdit, setAllowEdit] = useState(true);
+  const [allowDelete, setAllowDelete] = useState(false);
+  const [savedMsg, setSavedMsg] = useState("");
+
+  const [leaseCollections, setLeaseCollections] = useState("dev_memory");
+  const [leaseColsEdited, setLeaseColsEdited] = useState(false);
+  const [leaseRead, setLeaseRead] = useState(true);
+  const [leaseWrite, setLeaseWrite] = useState(true);
+  const [leaseEdit, setLeaseEdit] = useState(true);
+  const [leaseDelete, setLeaseDelete] = useState(false);
+  const [ttlSeconds, setTtlSeconds] = useState(3600);
   const [issued, setIssued] = useState<LeaseResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [panelErr, setPanelErr] = useState("");
+
   const basePath = `orgs/${orgId}/projects/${project.repo}`;
+  const queryKey = ["bindings", orgId, project.repo];
   const q = useQuery({
-    queryKey: ["bindings", orgId, project.repo],
+    queryKey,
     queryFn: ({ signal }) =>
       api<{ bindings: BindingItem[] }>(
         `${basePath}/bindings`,
@@ -1926,12 +1616,58 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       ),
   });
 
-  const mint = useMutation({
-    mutationFn: (lane: "dev_test" | "prod") =>
-      api<LeaseResponse>(`${basePath}/leases`, "POST", {
+  useEffect(() => {
+    const devB = q.data?.bindings.find((b) => b.lane === "dev_test");
+    if (!leaseColsEdited && devB?.allowed_collections?.length) {
+      setLeaseCollections(devB.allowed_collections.join(", "));
+    }
+  }, [q.data, leaseColsEdited]);
+
+  const saveBinding = useMutation({
+    mutationFn: ({
+      allowedActions,
+      cols,
+    }: {
+      allowedActions: string[];
+      cols: string[];
+    }) =>
+      api<BindingItem>(`${basePath}/bindings`, "POST", {
         lane,
-        ttl_seconds: 3600,
-        scopes: ["read", "write"],
+        target_ref: targetRef.trim(),
+        upstream_secret: upstreamSecret.trim(),
+        allowed_actions: allowedActions,
+        allowed_collections: cols,
+      }),
+    onSuccess: (saved) => {
+      setPanelErr("");
+      setSavedMsg(w.bindingSavedMsg);
+      setUpstreamSecret("");
+      if (!leaseColsEdited && saved.allowed_collections?.length) {
+        setLeaseCollections(saved.allowed_collections.join(", "));
+      }
+      void client.invalidateQueries({ queryKey });
+    },
+    onError: (err: Error) => {
+      setSavedMsg("");
+      setPanelErr(err.message || w.unsaved);
+    },
+  });
+
+  const mint = useMutation({
+    mutationFn: ({
+      targetLane,
+      scopes,
+      cols,
+    }: {
+      targetLane: "dev_test" | "prod";
+      scopes: string[];
+      cols: string[];
+    }) =>
+      api<LeaseResponse>(`${basePath}/leases`, "POST", {
+        lane: targetLane,
+        ttl_seconds: ttlSeconds,
+        scopes,
+        collections: cols,
       }),
     onSuccess: (res) => {
       setPanelErr("");
@@ -1960,112 +1696,320 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       />
     );
 
+  const isOwner = project.role === "owner";
+  const isReviewer = project.role === "reviewer";
+  const canConfigureKeys = isOwner || project.role === "admin";
+  const bindings = q.data.bindings;
+  const hasDevBinding = bindings.some((b) => b.lane === "dev_test");
+  const hasProdBinding = bindings.some((b) => b.lane === "prod");
+
   const canDevLease =
-    project.role === "owner" ||
+    isOwner ||
     project.permissions.working_key_lease ||
     project.permissions.dev_ledger_and_test_data;
-  const canLiveLease =
-    project.role === "owner" || project.permissions.live_app_data;
+  const canLiveLease = isOwner || project.permissions.live_app_data;
+
+  function submitBinding() {
+    if (saveBinding.isPending) return;
+    setSavedMsg("");
+    if (!targetRef.trim()) {
+      setPanelErr(w.bindRefEmptyError);
+      return;
+    }
+    if (!upstreamSecret.trim()) {
+      setPanelErr(w.bindSecretEmptyError);
+      return;
+    }
+    const cols = splitCollections(allowedCollections);
+    if (!cols.length) {
+      setPanelErr(w.bindCollectionsEmptyError);
+      return;
+    }
+    const actions: string[] = [];
+    if (allowRead) actions.push("read");
+    if (allowWrite) actions.push("write");
+    if (allowEdit) actions.push("edit");
+    if (allowDelete) actions.push("delete");
+    if (!actions.length) {
+      setPanelErr(w.bindScopeEmptyError);
+      return;
+    }
+    setPanelErr("");
+    saveBinding.mutate({ allowedActions: actions, cols });
+  }
+
+  function requestLease(targetLane: "dev_test" | "prod") {
+    if (mint.isPending) return;
+    const cols = splitCollections(leaseCollections);
+    if (!cols.length) {
+      setPanelErr(w.leaseCollectionsEmptyError);
+      return;
+    }
+    const scopes: string[] = [];
+    if (leaseRead) scopes.push("read");
+    if (!isReviewer) {
+      if (leaseWrite) scopes.push("write");
+      if (leaseEdit) scopes.push("edit");
+      if (leaseDelete) scopes.push("delete");
+    }
+    if (!scopes.length) {
+      setPanelErr(w.leaseScopeEmptyError);
+      return;
+    }
+    setPanelErr("");
+    mint.mutate({ targetLane, scopes, cols });
+  }
 
   return (
     <>
       <p>{w.keysIntro}</p>
       <ErrorBanner message={panelErr} onDismiss={() => setPanelErr("")} />
-      {!q.data.bindings.length && <p>{w.noBindings}</p>}
-      {q.data.bindings.map((b) => (
-        <div className="tool" key={b.binding_id}>
-          <small>
-            {b.lane} · #{b.secret_fingerprint}
-          </small>
-          <h3>{b.target_ref}</h3>
-        </div>
-      ))}
-      <div className="row actions">
-        {canDevLease && (
-          <sakuga-button
-            disabled={mint.isPending}
-            onClick={() => mint.mutate("dev_test")}
-          >
-            {w.createDevLease}
-          </sakuga-button>
-        )}
-        {canLiveLease && (
-          <Button
-            variant="outline"
-            disabled={mint.isPending}
-            onClick={() => mint.mutate("prod")}
-          >
-            {w.createLiveLease}
-          </Button>
-        )}
-      </div>
-      {issued && (
-        <div className="review acs-lease-card">
-          <small>{w.leaseNote}</small>
-          <div className="endpoint">
-            <code>{issued.lease_token}</code>
-            <button
-              aria-label={w.copyLease}
-              onClick={async () => {
-                await navigator.clipboard?.writeText(issued.lease_token);
-                setCopied(true);
-              }}
-            >
-              {copied ? <Check /> : <Copy />}
-            </button>
-          </div>
-          <Button
-            variant="outline"
-            disabled={revoke.isPending}
-            onClick={() => revoke.mutate(issued.lease_id)}
-          >
-            {w.revokeBtn}
-          </Button>
+      {savedMsg && (
+        <div className="acs-success-banner" role="status">
+          <Check aria-hidden="true" />
+          <span>{savedMsg}</span>
         </div>
       )}
-    </>
-  );
-}
 
-function ToolsPanel({ apps }: { apps: ConnectedApp[] }) {
-  const statusMap = new Map(apps.map((a) => [a.app_name, a.status]));
-  const toggleApp = useMutation({
-    mutationFn: ({
-      app_name,
-      status,
-    }: {
-      app_name: string;
-      status: "connected" | "not_linked";
-    }) => api("me/apps", "POST", { app_name, status }),
-    onSettled: () => client.invalidateQueries({ queryKey: ["me"] }),
-  });
+      {canConfigureKeys && (
+        <section className="acs-key-section">
+          <h2>{w.bindKeyHeading}</h2>
+          <form
+            className="acs-form"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitBinding();
+            }}
+          >
+            <label htmlFor="bind-lane">{w.bindLaneLabel}</label>
+            <select
+              id="bind-lane"
+              value={lane}
+              onChange={(e) => setLane(e.target.value as "dev_test" | "prod")}
+            >
+              <option value="dev_test">{w.laneDevLabel}</option>
+              {isOwner && <option value="prod">{w.laneProdLabel}</option>}
+            </select>
 
-  return (
-    <>
-      <p>{w.tools}</p>
-      <Endpoint />
-      <h2>{w.appsHeading}</h2>
-      {APP_LIST.map((appName) => {
-        const connected = statusMap.get(appName) === "connected";
-        return (
-          <div className="person" key={appName}>
-            <strong>{appName}</strong>
-            <small>{connected ? "Connected" : "Not linked"}</small>
-            <Toggle
-              key={`${appName}-${connected}`}
-              name={appName}
-              value={connected}
-              disabled={toggleApp.isPending}
-              change={(next) =>
-                toggleApp.mutate({
-                  app_name: appName,
-                  status: next ? "connected" : "not_linked",
-                })
-              }
+            <label htmlFor="bind-ref">{w.bindRefLabel}</label>
+            <input
+              id="bind-ref"
+              placeholder={w.bindRefPlaceholder}
+              value={targetRef}
+              onChange={(e) => setTargetRef(e.target.value)}
             />
+
+            <label htmlFor="bind-secret">{w.bindSecretLabel}</label>
+            <input
+              id="bind-secret"
+              type="password"
+              autoComplete="off"
+              placeholder={w.bindSecretPlaceholder}
+              value={upstreamSecret}
+              onChange={(e) => setUpstreamSecret(e.target.value)}
+            />
+
+            <label htmlFor="bind-collections">{w.bindCollectionsLabel}</label>
+            <input
+              id="bind-collections"
+              placeholder={w.bindCollectionsPlaceholder}
+              value={allowedCollections}
+              onChange={(e) => setAllowedCollections(e.target.value)}
+            />
+
+            <small>{w.bindScopesLabel}</small>
+            <div className="row acs-invite-toggles">
+              <Toggle
+                checkbox
+                name={w.scopeRead}
+                value={allowRead}
+                change={setAllowRead}
+              />
+              <Toggle
+                checkbox
+                name={w.scopeWrite}
+                value={allowWrite}
+                change={setAllowWrite}
+              />
+              <Toggle
+                checkbox
+                name={w.scopeEdit}
+                value={allowEdit}
+                change={setAllowEdit}
+              />
+              <Toggle
+                checkbox
+                name={w.scopeDelete}
+                value={allowDelete}
+                change={setAllowDelete}
+              />
+            </div>
+
+            <div className="row actions">
+              <sakuga-button
+                disabled={saveBinding.isPending}
+                onClick={submitBinding}
+              >
+                <Plus /> {saveBinding.isPending ? w.savingBtn : w.saveBindingBtn}
+              </sakuga-button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {!bindings.length ? (
+        <p>{w.noBindings}</p>
+      ) : (
+        bindings.map((b) => (
+          <div className="tool acs-binding-card" key={b.binding_id}>
+            <small>
+              {b.lane === "prod" ? w.laneProdLabel : w.laneDevLabel} · #
+              {b.secret_fingerprint}
+            </small>
+            <h3>{b.target_ref}</h3>
+            <div className="row acs-pills">
+              {(b.allowed_collections ?? ["*"]).map((col) => (
+                <span className="acs-pill ok" key={col}>
+                  {w.collectionsLabel}: {col}
+                </span>
+              ))}
+              {b.allowed_actions.map((act) => (
+                <span className="acs-pill" key={act}>
+                  {act}
+                </span>
+              ))}
+            </div>
           </div>
-        );
-      })}
+        ))
+      )}
+
+      <section className="acs-key-section">
+        <h2>{w.mintHeading}</h2>
+        {(canDevLease && hasDevBinding) || (canLiveLease && hasProdBinding) ? (
+          <>
+            <div className="acs-form">
+              <label htmlFor="lease-collections">{w.leaseCollectionsLabel}</label>
+              <input
+                id="lease-collections"
+                placeholder={w.leaseCollectionsPlaceholder}
+                value={leaseCollections}
+                onChange={(e) => {
+                  setLeaseColsEdited(true);
+                  setLeaseCollections(e.target.value);
+                }}
+              />
+
+              <small>{w.leaseScopesLabel}</small>
+              <div className="row acs-invite-toggles">
+                <Toggle
+                  checkbox
+                  name={w.scopeRead}
+                  value={leaseRead}
+                  change={setLeaseRead}
+                />
+                {!isReviewer && (
+                  <>
+                    <Toggle
+                      checkbox
+                      name={w.scopeWrite}
+                      value={leaseWrite}
+                      change={setLeaseWrite}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeEdit}
+                      value={leaseEdit}
+                      change={setLeaseEdit}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeDelete}
+                      value={leaseDelete}
+                      change={setLeaseDelete}
+                    />
+                  </>
+                )}
+              </div>
+              <label htmlFor="lease-ttl">{w.leaseDurationLabel}</label>
+              <select
+                id="lease-ttl"
+                value={ttlSeconds}
+                onChange={(e) => setTtlSeconds(Number(e.target.value))}
+              >
+                <option value={900}>{w.ttl15m}</option>
+                <option value={3600}>{w.ttl1h}</option>
+                <option value={14400}>{w.ttl4h}</option>
+                <option value={86400}>{w.ttl24h}</option>
+              </select>
+            </div>
+            <div className="row actions">
+              {canDevLease && hasDevBinding && (
+                <sakuga-button
+                  disabled={mint.isPending}
+                  onClick={() => requestLease("dev_test")}
+                >
+                  {w.createWorkingLease}
+                </sakuga-button>
+              )}
+              {canLiveLease && hasProdBinding && (
+                <Button
+                  variant="outline"
+                  disabled={mint.isPending}
+                  onClick={() => requestLease("prod")}
+                >
+                  {w.createLiveLease}
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <p>{!bindings.length ? w.noBindingsHint : w.noRole}</p>
+        )}
+
+        {issued && (
+          <div className="review acs-lease-card">
+            <small>{w.leaseNote}</small>
+            <div className="row acs-pills">
+              {(issued.collections ?? ["*"]).map((c) => (
+                <span className="acs-pill ok" key={c}>
+                  {c}
+                </span>
+              ))}
+              {issued.scopes.map((s) => (
+                <span className="acs-pill" key={s}>
+                  {s}
+                </span>
+              ))}
+            </div>
+            <div className="endpoint">
+              <code>{issued.lease_token}</code>
+              <button
+                aria-label={w.copyLease}
+                onClick={async () => {
+                  await navigator.clipboard?.writeText(issued.lease_token);
+                  setCopied(true);
+                }}
+              >
+                {copied ? <Check /> : <Copy />}
+              </button>
+            </div>
+            <Button
+              variant="outline"
+              disabled={revoke.isPending}
+              onClick={() => revoke.mutate(issued.lease_id)}
+            >
+              {w.revokeBtn}
+            </Button>
+          </div>
+        )}
+      </section>
+
+      <section className="acs-key-section">
+        <h2>{w.serverAddressHeading}</h2>
+        <p>{w.serverAddressHint}</p>
+        <Endpoint />
+      </section>
     </>
   );
 }
