@@ -1,0 +1,63 @@
+{
+  "title": "Agent Coordination System",
+  "headline": ["Many agents.", "One team!"],
+  "hint": "Strike a mountain to uncover its story.",
+  "camera": "Show either or both open palms, each on its own side. Sweep, then make a fist. On a phone, use one hand. Video stays on this device. Movement trails last up to five seconds.",
+  "intro": "ACS gives everyone’s coding tools the same project rules and brings their changes together for human review.",
+  "invite": "A GitHub invite connects your tools to ACS and Studio Kit. The project owner controls data access and publishing separately.",
+  "preview": "GitHub sign-in is coming. Explore the workspace with sample projects and teammates while we connect it.",
+  "demo": "This is a local demo. Changes reset on reload and never affect GitHub.",
+  "server": "Server management stays with the owner. No project keys are shown here.",
+  "noAccess": "The project owner controls access to the Octo decision history.",
+  "approved": "The example passed review. Nothing was merged on GitHub.",
+  "permissions": "Access changes apply to this sample project only. GitHub membership controls collaborator access.",
+  "play": "Tap a peak or press 1, 2 or 3. With hand control, sweep down for a stomp, diagonally for a meteor shower or in a circle for a falling planet. Close your fist to strike. On a phone, switch on Tilt and tip forward to strike.",
+  "capture": "One click saves the chat decision. Issues and merged changes join the history automatically.",
+  "coordinator": "Copy the coordinator address for your coding tool.",
+  "peaks": [
+    [
+      [
+        "One review!",
+        "See what every agent changed",
+        "before it reaches GitHub main."
+      ],
+      [
+        "Your call!",
+        "Checks can pass while a change",
+        "still needs your approval."
+      ]
+    ],
+    [
+      [
+        "Shared rules!",
+        "Your GitHub invite brings ACS",
+        "and Studio Kit into your tools."
+      ],
+      [
+        "One sign-in!",
+        "Project owners grant data access",
+        "and publishing separately."
+      ]
+    ],
+    [
+      [
+        "Keep the why!",
+        "Save decisions when a chat ends.",
+        "Octo keeps the history."
+      ],
+      [
+        "Follow it back!",
+        "Issues and merged changes show",
+        "what replaced each decision."
+      ]
+    ]
+  ],
+  "login": "Sign in with GitHub",
+  "back": "Back to the mountains",
+  "hands": "Play with your hands!",
+  "published": "Example published to staging.",
+  "demoInvite": "Add a sample GitHub collaborator to this project.",
+  "limited": "Only the project owner can change access.",
+  "tools": "Tools inherit the project rules when a collaborator joins.",
+  "pending": "Check “Reviewed changes” to enable approval."
+}

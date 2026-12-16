@@ -9,6 +9,10 @@
 		respond "ok" 200
 	}
 
+	handle /api/workspace/* {
+		reverse_proxy http://agent-stack-mcp:8765
+	}
+
 	# Hosted Agent Stack MCP service running on the shared study-os_edge network.
 	handle /mcp {
 		reverse_proxy http://agent-stack-mcp:8765
