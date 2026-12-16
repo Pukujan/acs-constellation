@@ -247,7 +247,7 @@ smoke() {
 	check 200 "$HEALTH_PATH"
 	body_has "$HEALTH_PATH" "ok"
 	check 200 /
-	body_has / "Agent Custom Setup"
+	body_has / "Agent Coordination System"
 	check 200 /prd
 	check 200 /map
 	check 200 /robots.txt
