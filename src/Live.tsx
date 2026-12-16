@@ -12,6 +12,7 @@ import {
   Building2,
   Check,
   Copy,
+  ExternalLink,
   Github,
   KeyRound,
   LockKeyhole,
@@ -110,6 +111,7 @@ type BindingItem = {
   secret_fingerprint: string;
   allowed_actions: string[];
   allowed_collections?: string[];
+  upstream_url?: string;
 };
 
 type LeaseResponse = {
@@ -1582,6 +1584,7 @@ function splitCollections(raw: string): string[] {
 function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) {
   const [lane, setLane] = useState<"dev_test" | "prod">("dev_test");
   const [targetRef, setTargetRef] = useState("");
+  const [upstreamUrl, setUpstreamUrl] = useState("");
   const [upstreamSecret, setUpstreamSecret] = useState("");
   const [allowedCollections, setAllowedCollections] = useState(
     "dev_memory, dev_decisions, test_*",
@@ -1635,6 +1638,7 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
         lane,
         target_ref: targetRef.trim(),
         upstream_secret: upstreamSecret.trim(),
+        upstream_url: upstreamUrl.trim(),
         allowed_actions: allowedActions,
         allowed_collections: cols,
       }),
@@ -1774,6 +1778,26 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       {canConfigureKeys && (
         <section className="acs-key-section">
           <h2>{w.bindKeyHeading}</h2>
+          <details className="acs-guide-box">
+            <summary>
+              <KeyRound aria-hidden="true" />
+              <span>{w.octoGuideSummary}</span>
+            </summary>
+            <ol className="acs-guide-steps">
+              <li>{w.octoGuideStep1}</li>
+              <li>{w.octoGuideStep2}</li>
+              <li>{w.octoGuideStep3}</li>
+            </ol>
+            <a
+              className="acs-guide-link"
+              href={w.octoGuideUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span>{w.octoGuideLinkLabel}</span>
+              <ExternalLink aria-hidden="true" />
+            </a>
+          </details>
           <form
             className="acs-form"
             noValidate
@@ -1798,6 +1822,16 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
               placeholder={w.bindRefPlaceholder}
               value={targetRef}
               onChange={(e) => setTargetRef(e.target.value)}
+            />
+
+            <label htmlFor="bind-url">{w.bindUrlLabel}</label>
+            <input
+              id="bind-url"
+              type="url"
+              autoComplete="off"
+              placeholder={w.bindUrlPlaceholder}
+              value={upstreamUrl}
+              onChange={(e) => setUpstreamUrl(e.target.value)}
             />
 
             <label htmlFor="bind-secret">{w.bindSecretLabel}</label>
@@ -1859,7 +1893,10 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       )}
 
       {!bindings.length ? (
-        <p>{w.noBindings}</p>
+        <div className="acs-github-only-card" role="note">
+          <strong>{w.noBindings}</strong>
+          <p>{w.noBindingsHint}</p>
+        </div>
       ) : (
         bindings.map((b) => (
           <div className="tool acs-binding-card" key={b.binding_id}>
@@ -1869,6 +1906,11 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
             </small>
             <h3>{b.target_ref}</h3>
             <div className="row acs-pills">
+              <span className="acs-pill">
+                {b.upstream_url
+                  ? b.upstream_url.replace(/^https:\/\//i, "")
+                  : w.hostedOctoBadge}
+              </span>
               {(b.allowed_collections ?? ["*"]).map((col) => (
                 <span className="acs-pill ok" key={col}>
                   {w.collectionsLabel}: {col}

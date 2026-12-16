@@ -15,9 +15,9 @@ export const words = {
   repoLabel: "Project",
   tabTeam: "Team & Scopes",
   tabKeys: "Keys",
-  noBindings: "No server-side lane bindings configured yet.",
+  noBindings: "GitHub-only mode active",
   noBindingsHint:
-    "Save a project Octo key above before minting a working lease.",
+    "Your team roles and GitHub repository scopes already work without an Octo key. Add an Octo workspace key above whenever you want shared memory or collection-scoped leases.",
   managed:
     "Roles and scopes take effect immediately across this workspace and local dev leases.",
   ownerBoundary:
@@ -30,8 +30,17 @@ export const words = {
   pendingHeading: "Pending invites",
   revokeBtn: "Revoke",
   keysIntro:
-    "Store this project’s Octo workspace key once on the server, set allowed collections and Read / Write / Edit / Delete scopes, and mint short-lived leases for local dev.",
+    "Octo is optional — GitHub-only team roles and repository scopes already work without a key. Save your project’s Octo workspace key here whenever you want shared agent memory and collection-scoped working leases.",
+  octoGuideSummary: "Need an Octo workspace key? See 3-step setup",
+  octoGuideStep1: "Open hosted Octo (octodb.design-bakery.com) or your own self-hosted Octo server and sign in.",
+  octoGuideStep2: "Create a workspace for this project and copy an Octo workspace key (octo_live_ws_...) from workspace settings.",
+  octoGuideStep3: "Paste the key below, choose allowed collections and actions, and click Save key & scopes. Teammates only receive short-lived working leases, never your raw key.",
+  octoGuideLinkLabel: "Open hosted Octo",
+  octoGuideUrl: "https://octodb.design-bakery.com",
   bindKeyHeading: "Connect project Octo key",
+  bindUrlLabel: "Octo server address (optional — leave blank for hosted Octo)",
+  bindUrlPlaceholder: "https://octodb.design-bakery.com/api",
+  hostedOctoBadge: "Hosted Octo",
   bindLaneLabel: "Environment lane",
   laneDevLabel: "Workspace key (Default)",
   laneProdLabel: "Live App override (Owner only)",

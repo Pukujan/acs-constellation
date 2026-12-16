@@ -941,3 +941,62 @@ summary {
   width: 18px;
   height: 18px;
 }
+.acs-guide-box {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #f5f3ff;
+  box-shadow: 3px 3px 0 var(--line);
+}
+.acs-guide-box summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+}
+.acs-guide-box summary svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.acs-guide-steps {
+  margin: 12px 0 10px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.acs-guide-steps li + li {
+  margin-top: 6px;
+}
+.acs-guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.acs-guide-link svg {
+  width: 14px;
+  height: 14px;
+}
+.acs-github-only-card {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  background: #fafafa;
+}
+.acs-github-only-card strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+.acs-github-only-card p {
+  margin: 0;
+  font-size: 14px;
+  opacity: 0.86;
+}
