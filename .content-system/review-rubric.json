@@ -1,0 +1,18 @@
+{
+  "schema_version": "content-generation.review-rubric.v1",
+  "dimensions": [
+    {
+      "id": "show_dont_tell",
+      "question": "Does the homepage visually show multiple AI tools, visual review cards, and the two-step unlock flow instead of walls of copy?"
+    },
+    {
+      "id": "distinct_brand",
+      "question": "Does ACS look unmistakably its own brand rather than borrowing Design Bakery dark-lime, Octo pine-paper, Owlswift stickers, or purple AI templates?"
+    },
+    {
+      "id": "live_mcp_intact",
+      "question": "Do /mcp and /mcp/health continue routing cleanly to agent-stack-mcp without breaking the SPA fallback?"
+    }
+  ],
+  "status_note": "Review rubric for the ACS Homepage repository."
+}

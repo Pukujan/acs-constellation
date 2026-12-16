@@ -1,0 +1,15 @@
+{
+  "schema_version": "content-generation.asset-manifest.v1",
+  "system_version": "0.5.13",
+  "assets": [
+    {
+      "id": "acs-homepage-adapter-placeholder",
+      "path": ".content-system/assets/adapter-placeholder.txt",
+      "role": "documentation",
+      "description": "Non-narrative placeholder so the content adapter validates before ChatGPT delivers approved ACS homepage visual assets.",
+      "usage": "adapter completeness only",
+      "review_decision": "accepted-as-placeholder",
+      "status_note": "Replace with approved brand visuals when ChatGPT builds the new ACS homepage."
+    }
+  ]
+}

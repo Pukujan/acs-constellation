@@ -9,6 +9,16 @@
 		respond "ok" 200
 	}
 
+	# Hosted Agent Stack MCP service running on the shared study-os_edge network.
+	handle /mcp {
+		reverse_proxy http://agent-stack-mcp:8765
+	}
+
+	handle /mcp/health {
+		rewrite * /health
+		reverse_proxy http://agent-stack-mcp:8765
+	}
+
 	# Hashed build output. A miss here must be a real 404: the SPA fallback below
 	# answers 200 with index.html, and an edge cache that stores that HTML under an
 	# /assets/ URL serves a browser a "module" whose body is HTML — a blank page
