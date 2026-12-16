@@ -12,6 +12,8 @@ name: acs-web
 
 services:
   web:
+    networks:
+      default: {}
     container_name: acs-web
     image: ${ACS_WEB_IMAGE:-acs-web:local}
     build:

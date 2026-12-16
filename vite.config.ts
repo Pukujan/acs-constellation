@@ -9,7 +9,9 @@ import path from "path";
 const ASSET_REVISION = "r2";
 
 export default defineConfig(() => ({
+  preview: { proxy: { "/api/workspace": "http://127.0.0.1:8765" } },
   server: {
+    proxy: { "/api/workspace": "http://127.0.0.1:8765" },
     host: "::",
     port: 8080,
   },
