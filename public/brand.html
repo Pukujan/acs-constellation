@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>ACS — Brand & motion</title>
+  <script src="/sakuga/button.js"></script>
+  <script src="/sakuga/checkbox.js"></script>
+  <script src="/sakuga/toggle.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font:
+        500 17px/1.48 -apple-system,
+        system-ui,
+        sans-serif;
+      margin: 0 auto;
+      max-width: 1320px;
+      color: #1d1a4a;
+      padding: 4vw;
+    }
+    nav,
+    footer,
+    div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    nav {
+      padding-bottom: 22px;
+      border-bottom: 1px solid #dcdaf0;
+    }
+    strong,
+    h1 {
+      font:
+        italic 900 48px/1.06 "Avenir Next",
+        sans-serif;
+      letter-spacing: -0.045em;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5%;
+      align-items: center;
+      margin: 54px 0;
+    }
+    img {
+      width: 108px;
+    }
+    strong {
+      font-size: 90px;
+    }
+    p {
+      max-width: 470px;
+      margin: 15px 0;
+    }
+    small {
+      color: #635d89;
+      font-size: 15px;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(34px, 4vw, 62px);
+    }
+    section {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .motion {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 2px solid #dcdaf0;
+      border-radius: 24px;
+      padding: 15px 0 32px;
+      margin-bottom: 36px;
+    }
+    .motion article {
+      text-align: center;
+    }
+    .motion article div {
+      justify-content: center;
+      height: 160px;
+    }
+    footer {
+      gap: 14px;
+    }
+    span {
+      flex: 1;
+    }
+    i {
+      display: block;
+      height: 64px;
+      border: 1px solid #1d1a4a26;
+      border-radius: 15px;
+      margin-bottom: 10px;
+    }
+    small {
+      display: block;
+    }
+    @media (max-width: 760px) {
+      main,
+      .motion {
+        grid-template-columns: 1fr;
+      }
+      footer {
+        flex-wrap: wrap;
+      }
+      span {
+        min-width: 120px;
+      }
+      body {
+        padding: 25px;
+      }
+    }
+  </style>
+  <nav><b>Agent Coordination System</b><small>Brand & motion</small></nav>
+  <main>
+    <article>
+      <section>
+        <img src="/spark.svg" alt="A chat bubble with a pink glint" /><strong
+          >ACS</strong
+        >
+      </section>
+      <p>
+        White space, ink outlines and a lavender shadow. Pink marks the moment
+        something changes.
+      </p>
+    </article>
+    <article>
+      <h1>Many agents. One team!</h1>
+      <p>
+        Heavy italic type for action. A steady, familiar reading face for
+        reviews, roles and decisions.
+      </p>
+    </article>
+  </main>
+  <div class="motion">
+    <article>
+      <div><sakuga-toggle label="Sound" checked></sakuga-toggle></div>
+      <small>Switch · splash and settle</small>
+    </article>
+    <article>
+      <div><sakuga-checkbox>Remember me</sakuga-checkbox></div>
+      <small>Check · slash and glint</small>
+    </article>
+    <article>
+      <div><sakuga-button>Confirm</sakuga-button></div>
+      <small>Confirm · squash and burst</small>
+    </article>
+  </div>
+  <footer>
+    <span><i style="background: #fff"></i>Paper<small>#FFFFFF</small></span
+    ><span><i style="background: #1d1a4a"></i>Ink<small>#1D1A4A</small></span
+    ><span><i style="background: #b8b3ff"></i>Shadow<small>#B8B3FF</small></span
+    ><span
+      ><i style="background: #8f8df7"></i>Lavender<small>#8F8DF7</small></span
+    ><span
+      ><i style="background: #ff5fa8"></i>Accent<small>#FF5FA8</small></span
+    >
+  </footer>
+</html>
