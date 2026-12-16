@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -20,6 +20,7 @@ import {
   LogOut,
   Plus,
   Users,
+  X,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { Button } from "./components/ui/button";
@@ -230,6 +231,16 @@ const ROLE_LABEL: Record<RoleName, string> = {
 };
 
 const APP_LIST = ["Antigravity", "Claude Code", "Codex", "Cursor"] as const;
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+function slugifyOrgId(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63);
+}
 
 export default function Live() {
   const [state, send] = useMachine(machine);
@@ -349,6 +360,28 @@ function Desk({
   const project =
     projects.find((p) => p.repo === selectedRepo) ?? projects[0] ?? null;
 
+  const [orgDialogOpen, setOrgDialogOpen] = useState(false);
+  const [projDialogOpen, setProjDialogOpen] = useState(false);
+  const orgDialogRef = useRef<HTMLDialogElement>(null);
+  const projDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dlg = orgDialogRef.current;
+    if (!dlg) return;
+    if (orgDialogOpen && !dlg.open) dlg.showModal();
+    if (!orgDialogOpen && dlg.open) dlg.close();
+  }, [orgDialogOpen]);
+
+  useEffect(() => {
+    const dlg = projDialogRef.current;
+    if (!dlg) return;
+    if (projDialogOpen && !dlg.open) dlg.showModal();
+    if (!projDialogOpen && dlg.open) dlg.close();
+  }, [projDialogOpen]);
+
+  const canAddProject =
+    activeOrg?.base_role === "owner" || activeOrg?.base_role === "admin";
+
   return (
     <main className="desk live">
       <header>
@@ -362,9 +395,58 @@ function Desk({
         </div>
       </header>
 
-      {!orgs.length || (projectsQuery.isSuccess && !project) ? (
-        <article className="panel">
-          <p>{w.empty}</p>
+      {!orgs.length ? (
+        <article className="panel acs-onboard-panel">
+          <CreateOrgForm
+            onDone={(createdOrgId, createdRepo) => {
+              setOrgId(createdOrgId);
+              if (createdRepo) setSelectedRepo(createdRepo);
+              void client.invalidateQueries({ queryKey: ["me"] });
+              void client.invalidateQueries({ queryKey: ["projects", createdOrgId] });
+            }}
+          />
+        </article>
+      ) : projectsQuery.isSuccess && !project ? (
+        <article className="panel acs-onboard-panel">
+          <div className="acs-side-head">
+            <label htmlFor="onboard-org">
+              <Building2 />
+              {w.orgLabel}
+            </label>
+            <button
+              type="button"
+              className="acs-mini-btn"
+              onClick={() => setOrgDialogOpen(true)}
+            >
+              <Plus /> {w.newShort}
+            </button>
+          </div>
+          <select
+            id="onboard-org"
+            className="acs-onboard-select"
+            value={effectiveOrgId}
+            onChange={(e) => {
+              setOrgId(e.target.value);
+              setSelectedRepo("");
+            }}
+          >
+            {orgs.map((o) => (
+              <option key={o.org_id} value={o.org_id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          {canAddProject ? (
+            <AddProjectForm
+              orgId={effectiveOrgId}
+              onDone={(createdRepo) => {
+                setSelectedRepo(createdRepo);
+                void client.invalidateQueries({ queryKey: ["projects", effectiveOrgId] });
+              }}
+            />
+          ) : (
+            <p>{w.empty}</p>
+          )}
         </article>
       ) : projectsQuery.isPending || !project ? (
         <article className="panel">
@@ -373,10 +455,19 @@ function Desk({
       ) : (
         <Tabs key={`${effectiveOrgId}:${project.repo}`} defaultValue="reviews" className="layout">
           <aside>
-            <label htmlFor="org">
-              <Building2 />
-              {w.orgLabel}
-            </label>
+            <div className="acs-side-head">
+              <label htmlFor="org">
+                <Building2 />
+                {w.orgLabel}
+              </label>
+              <button
+                type="button"
+                className="acs-mini-btn"
+                onClick={() => setOrgDialogOpen(true)}
+              >
+                <Plus /> {w.newShort}
+              </button>
+            </div>
             <select
               id="org"
               value={effectiveOrgId}
@@ -392,10 +483,21 @@ function Desk({
               ))}
             </select>
 
-            <label htmlFor="repo">
-              <Github />
-              {w.repoLabel}
-            </label>
+            <div className="acs-side-head">
+              <label htmlFor="repo">
+                <Github />
+                {w.repoLabel}
+              </label>
+              {canAddProject && (
+                <button
+                  type="button"
+                  className="acs-mini-btn"
+                  onClick={() => setProjDialogOpen(true)}
+                >
+                  <Plus /> {w.newShort}
+                </button>
+              )}
+            </div>
             <select
               id="repo"
               value={project.repo}
@@ -461,7 +563,252 @@ function Desk({
           </article>
         </Tabs>
       )}
+
+      <dialog
+        ref={orgDialogRef}
+        className="acs-dialog"
+        onClose={() => setOrgDialogOpen(false)}
+      >
+        <button
+          type="button"
+          className="close"
+          aria-label={w.cancelBtn}
+          onClick={() => setOrgDialogOpen(false)}
+        >
+          <X />
+        </button>
+        {orgDialogOpen && (
+          <CreateOrgForm
+            onDone={(createdOrgId, createdRepo) => {
+              setOrgDialogOpen(false);
+              setOrgId(createdOrgId);
+              if (createdRepo) setSelectedRepo(createdRepo);
+              void client.invalidateQueries({ queryKey: ["me"] });
+              void client.invalidateQueries({ queryKey: ["projects", createdOrgId] });
+            }}
+            onCancel={() => setOrgDialogOpen(false)}
+          />
+        )}
+      </dialog>
+
+      <dialog
+        ref={projDialogRef}
+        className="acs-dialog"
+        onClose={() => setProjDialogOpen(false)}
+      >
+        <button
+          type="button"
+          className="close"
+          aria-label={w.cancelBtn}
+          onClick={() => setProjDialogOpen(false)}
+        >
+          <X />
+        </button>
+        {projDialogOpen && effectiveOrgId && (
+          <AddProjectForm
+            orgId={effectiveOrgId}
+            onDone={(createdRepo) => {
+              setProjDialogOpen(false);
+              setSelectedRepo(createdRepo);
+              void client.invalidateQueries({ queryKey: ["projects", effectiveOrgId] });
+            }}
+            onCancel={() => setProjDialogOpen(false)}
+          />
+        )}
+      </dialog>
     </main>
+  );
+}
+
+function CreateOrgForm({
+  onDone,
+  onCancel,
+}: {
+  onDone: (orgId: string, repo?: string) => void;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [orgId, setOrgId] = useState("");
+  const [idEdited, setIdEdited] = useState(false);
+  const [firstRepo, setFirstRepo] = useState("");
+  const [formErr, setFormErr] = useState("");
+
+  const create = useMutation({
+    mutationFn: async () => {
+      const cleanName = name.trim();
+      const cleanId = (orgId || slugifyOrgId(cleanName)).trim().toLowerCase();
+      const cleanRepo = firstRepo.trim().toLowerCase();
+      if (cleanRepo && !REPO_RE.test(cleanRepo)) {
+        throw new Error(w.repoFormatError);
+      }
+      const createdOrg = await api<{ org_id: string }>("orgs", "POST", {
+        org_id: cleanId,
+        name: cleanName,
+      });
+      if (cleanRepo) {
+        try {
+          await api(`orgs/${createdOrg.org_id}/projects`, "POST", {
+            repo: cleanRepo,
+          });
+        } catch (err) {
+          onDone(createdOrg.org_id);
+          throw err;
+        }
+      }
+      return { orgId: createdOrg.org_id, repo: cleanRepo || undefined };
+    },
+    onSuccess: ({ orgId: id, repo }) => {
+      setFormErr("");
+      onDone(id, repo);
+    },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
+  });
+
+  return (
+    <div className="acs-onboard-box">
+      <h2>{w.createOrgTitle}</h2>
+      <p>{w.createOrgIntro}</p>
+      {formErr && (
+        <Alert>
+          <AlertDescription>{formErr}</AlertDescription>
+        </Alert>
+      )}
+      <form
+        className="acs-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim() && !create.isPending) create.mutate();
+        }}
+      >
+        <label htmlFor="new-org-name">{w.orgNameLabel}</label>
+        <input
+          id="new-org-name"
+          placeholder={w.orgNamePlaceholder}
+          value={name}
+          onChange={(e) => {
+            const val = e.target.value;
+            setName(val);
+            if (!idEdited) setOrgId(slugifyOrgId(val));
+          }}
+          required
+        />
+        <label htmlFor="new-org-id">{w.orgIdLabel}</label>
+        <input
+          id="new-org-id"
+          placeholder={w.orgIdPlaceholder}
+          value={orgId}
+          onChange={(e) => {
+            setIdEdited(true);
+            setOrgId(e.target.value.toLowerCase());
+          }}
+          required
+        />
+        <label htmlFor="first-repo">{w.firstRepoLabel}</label>
+        <input
+          id="first-repo"
+          placeholder={w.firstRepoPlaceholder}
+          value={firstRepo}
+          onChange={(e) => setFirstRepo(e.target.value)}
+        />
+        <div className="row actions">
+          <sakuga-button
+            disabled={create.isPending}
+            onClick={() => {
+              if (name.trim() && !create.isPending) create.mutate();
+            }}
+          >
+            <Plus /> {w.createOrgBtn}
+          </sakuga-button>
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              {w.cancelBtn}
+            </Button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AddProjectForm({
+  orgId,
+  onDone,
+  onCancel,
+}: {
+  orgId: string;
+  onDone: (repo: string) => void;
+  onCancel?: () => void;
+}) {
+  const [repo, setRepo] = useState("");
+  const [description, setDescription] = useState("");
+  const [formErr, setFormErr] = useState("");
+
+  const add = useMutation({
+    mutationFn: async () => {
+      const cleanRepo = repo.trim().toLowerCase();
+      if (!REPO_RE.test(cleanRepo)) {
+        throw new Error(w.repoFormatError);
+      }
+      return api<{ repo: string }>(`orgs/${orgId}/projects`, "POST", {
+        repo: cleanRepo,
+        description: description.trim(),
+      });
+    },
+    onSuccess: (res) => {
+      setFormErr("");
+      onDone(res.repo);
+    },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
+  });
+
+  return (
+    <div className="acs-onboard-box">
+      <h2>{w.addProjectTitle}</h2>
+      <p>{w.addProjectIntro}</p>
+      {formErr && (
+        <Alert>
+          <AlertDescription>{formErr}</AlertDescription>
+        </Alert>
+      )}
+      <form
+        className="acs-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (repo.trim() && !add.isPending) add.mutate();
+        }}
+      >
+        <label htmlFor="new-proj-repo">{w.repoInputLabel}</label>
+        <input
+          id="new-proj-repo"
+          placeholder={w.repoPlaceholder}
+          value={repo}
+          onChange={(e) => setRepo(e.target.value)}
+          required
+        />
+        <label htmlFor="new-proj-desc">{w.projectDescLabel}</label>
+        <input
+          id="new-proj-desc"
+          placeholder={w.projectDescPlaceholder}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <div className="row actions">
+          <sakuga-button
+            disabled={add.isPending}
+            onClick={() => {
+              if (repo.trim() && !add.isPending) add.mutate();
+            }}
+          >
+            <Plus /> {w.addProjectBtn}
+          </sakuga-button>
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              {w.cancelBtn}
+            </Button>
+          )}
+        </div>
+      </form>
+    </div>
   );
 }
 

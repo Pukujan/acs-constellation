@@ -700,3 +700,41 @@ summary {
     zoom: 0.4;
   }
 }
+.acs-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.acs-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.acs-onboard-panel {
+  width: min(92vw, 560px);
+  margin: 7vh auto;
+}
+.acs-onboard-select {
+  margin: 8px 0 22px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: white;
+}
+.acs-onboard-box h2 {
+  margin: 0 0 8px;
+}
+.acs-onboard-box .acs-form {
+  margin-bottom: 0;
+}
+.acs-dialog {
+  width: min(92vw, 520px);
+  text-align: left;
+}
