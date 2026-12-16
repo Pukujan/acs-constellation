@@ -1,0 +1,32 @@
+{
+  "schema_version": "content-generation.brand-language.v1",
+  "name": "ACS Homepage",
+  "personality": [
+    "clear and show-don't-tell",
+    "distinct from sibling studio brands",
+    "zero fluff or eyebrow clutter",
+    "human-readable first"
+  ],
+  "audience_feeling": "My whole team and every AI coding app stay aligned on the same goal without digging through settings or fighting merge surprises.",
+  "promise": "One public home at acs.design-bakery.com and live tool entry at acs.design-bakery.com/mcp so invited GitHub collaborators get workflows and design rules automatically.",
+  "preferred_terms": {
+    "visual review card": "a clear before-and-after pull request summary anyone can judge from its first screen",
+    "two-step start": "GitHub invite connects ACS plus Studio Kit automatically, and the project Octo key unlocks project data and decision history",
+    "hard gate": "GitHub checks and branch locks that protect main regardless of which AI app wrote the code"
+  },
+  "avoid": [
+    "generic purple AI gradients or blurred glassmorphism templates",
+    "dense technical jargon before human outcomes",
+    "copying Design Bakery, Octo, or Owlswift color skins verbatim",
+    "direct pushes to main"
+  ],
+  "good_examples": [
+    "Add a coworker on GitHub and their AI connects to ACS workflows and Studio Kit rules automatically.",
+    "One visual review card shows what was tested, what changed on screen, and waits for human approval."
+  ],
+  "bad_examples": [
+    "Configure bearer tokens across five agent harnesses before opening an issue.",
+    "Autonomous agents merge straight to production."
+  ],
+  "status_note": "Authored during ACS homepage setup for ChatGPT handoff."
+}

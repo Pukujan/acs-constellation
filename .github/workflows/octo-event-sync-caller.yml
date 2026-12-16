@@ -1,0 +1,19 @@
+name: Octo Event Sync
+
+# Automatically mirrors GitHub issues and merged pull requests (including
+# Supersedes/Replaces decision links) into Octo memory and dependency graph.
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened]
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.event_name == 'issues' || github.event.pull_request.merged == true
+    uses: Pukujan/agent-stack-train/.github/workflows/octo-event-sync.yml@main
+    secrets: inherit

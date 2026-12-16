@@ -1,0 +1,37 @@
+{
+  "schema_version": "content-generation.project-brief.v2",
+  "project": "ACS Homepage",
+  "audience": [
+    "founders and small teams collaborating across multiple AI coding apps (Antigravity, Claude Code, Codex, Cursor)",
+    "human collaborators joining a repository on GitHub who want zero-settings onboarding"
+  ],
+  "problem": "Founders and small teams use different AI coding assistants that drift on goals, overwrite work, create messy local checkouts, and bury humans in walls of unreadable diffs without tracking which decisions replaced earlier ones.",
+  "solution": "A clear public homepage at acs.design-bakery.com paired with the live shared MCP endpoint at acs.design-bakery.com/mcp that connects ACS workflows, Studio Kit rules, scoped Octo project memory, and hard GitHub gates.",
+  "mechanism": [
+    "work begins from a real GitHub issue and pulls current decisions from Octo by meaning",
+    "invited GitHub collaborators receive ACS workflows and Studio Kit rules automatically without extra passwords",
+    "every proposed change lands as a plain visual review card checked by automated gates before human merge approval",
+    "every issue and merged pull request feeds back into Octo memory and the decision-replacement graph automatically"
+  ],
+  "boundaries": [
+    "Keep /mcp and /mcp/health reverse proxy handlers in deploy/gravebuster/Caddyfile intact so https://acs.design-bakery.com/mcp stays live",
+    "Never commit secrets, tokens, or .env contents to git",
+    "All changes move through feature branches, automated checks, and visual pull requests; direct pushes to main are blocked"
+  ],
+  "evidence": [
+    {
+      "claim": "The owner consolidated the stack governance tools and Studio Kit delivery into one hosted service routed under acs.design-bakery.com/mcp.",
+      "source": "Owner direction and live verification, 2026-12-15",
+      "status": "shipped",
+      "supports": "acs.design-bakery.com hosts both the public ACS homepage and the live /mcp proxy.",
+      "limits": "Visual brand redesign and UI replacement of the retired constellation page are delegated to ChatGPT.",
+      "recorded_at": "2026-12-15T00:00:00Z",
+      "cite_in_readme": false,
+      "source_revision": {
+        "kind": "owner_decision",
+        "reference": "Issue #1 parent goal on Pukujan/acs-constellation",
+        "observed_at": "2026-12-15"
+      }
+    }
+  ]
+}

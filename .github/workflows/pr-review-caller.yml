@@ -1,0 +1,23 @@
+name: Plain pull-request review
+
+# Calls central ACS visual review card & receipt verifier whenever a PR opens,
+# updates, or finishes CI. Warnings only unless configured otherwise.
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  checks: read
+
+jobs:
+  pr-review:
+    uses: Pukujan/agent-stack-train/.github/workflows/pr-review.yml@main
+    with:
+      stack_ref: main

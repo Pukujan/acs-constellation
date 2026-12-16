@@ -1,0 +1,32 @@
+{
+  "schema_version": "content-generation.visual-style.v1",
+  "reference_asset": ".content-system/assets/adapter-placeholder.txt",
+  "generation_workflow": "built-in image_gen",
+  "narrative_roles": [
+    "hero",
+    "problem",
+    "supporting",
+    "evidence",
+    "story",
+    "social"
+  ],
+  "palette": [
+    "distinct from Design Bakery dark-lime, Octo paper-pine, Owlswift sticker-slabs",
+    "no generic purple/indigo AI gradients"
+  ],
+  "subjects": [
+    "multiple AI harnesses converging into a plain human visual review gate backed by GitHub and Octo"
+  ],
+  "composition": "show-don't-tell UI and architectural diagrams, single clear primary action per view, desktop and mobile parity",
+  "text_policy": "plain human language, short headings, zero eyebrows above titles, zero emoji filler",
+  "roles": {
+    "documentation": "non-narrative adapter placeholders",
+    "hero": "pending ChatGPT design approval"
+  },
+  "reject_when": [
+    "secrets or private credentials visible in any screenshot",
+    "generic purple SaaS glassmorphism template",
+    "dense multi-paragraph copy boxes instead of visual product proof"
+  ],
+  "status_note": "Placeholder until ChatGPT submits desktop/mobile visuals for owner approval."
+}

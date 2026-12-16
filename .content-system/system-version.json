@@ -1,0 +1,24 @@
+{
+  "schema_version": "content-generation.adapter.v1",
+  "system": "content-generation-modules",
+  "helper_repository": "https://github.com/Pukujan/agent-stack-train",
+  "helper_version": "0.5.13",
+  "helper_commit": "c47740d71ca68be6a782b24dd8f28b905c620506",
+  "modules": [
+    "brand-foundation",
+    "content-context",
+    "writing-direction",
+    "human-sounding-writing",
+    "human-output-naming",
+    "visual-direction",
+    "image-generation",
+    "html-demo"
+  ],
+  "authoritative_project_files": [
+    "AGENTS.md",
+    "README.md",
+    "DESIGN_BRIEF_FOR_CHATGPT.md"
+  ],
+  "review_outputs": [],
+  "adoption_status": "Adapter authored for the ACS Homepage repository before ChatGPT visual brand design and build."
+}
