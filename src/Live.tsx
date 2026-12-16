@@ -109,6 +109,7 @@ type BindingItem = {
   target_ref: string;
   secret_fingerprint: string;
   allowed_actions: string[];
+  allowed_collections?: string[];
 };
 
 type LeaseResponse = {
@@ -116,6 +117,7 @@ type LeaseResponse = {
   lease_token: string;
   lane: "dev_test" | "prod";
   scopes: string[];
+  collections?: string[];
 };
 
 const client = new QueryClient({
@@ -1570,17 +1572,32 @@ function TeamPanel({
   );
 }
 
+function splitCollections(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) {
   const [lane, setLane] = useState<"dev_test" | "prod">("dev_test");
   const [targetRef, setTargetRef] = useState("");
   const [upstreamSecret, setUpstreamSecret] = useState("");
+  const [allowedCollections, setAllowedCollections] = useState(
+    "dev_memory, dev_decisions, test_*",
+  );
   const [allowRead, setAllowRead] = useState(true);
   const [allowWrite, setAllowWrite] = useState(true);
+  const [allowEdit, setAllowEdit] = useState(true);
   const [allowDelete, setAllowDelete] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
 
+  const [leaseCollections, setLeaseCollections] = useState("dev_memory");
+  const [leaseColsEdited, setLeaseColsEdited] = useState(false);
   const [leaseRead, setLeaseRead] = useState(true);
   const [leaseWrite, setLeaseWrite] = useState(true);
+  const [leaseEdit, setLeaseEdit] = useState(true);
+  const [leaseDelete, setLeaseDelete] = useState(false);
   const [ttlSeconds, setTtlSeconds] = useState(3600);
   const [issued, setIssued] = useState<LeaseResponse | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1599,18 +1616,35 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       ),
   });
 
+  useEffect(() => {
+    const devB = q.data?.bindings.find((b) => b.lane === "dev_test");
+    if (!leaseColsEdited && devB?.allowed_collections?.length) {
+      setLeaseCollections(devB.allowed_collections.join(", "));
+    }
+  }, [q.data, leaseColsEdited]);
+
   const saveBinding = useMutation({
-    mutationFn: (allowedActions: string[]) =>
+    mutationFn: ({
+      allowedActions,
+      cols,
+    }: {
+      allowedActions: string[];
+      cols: string[];
+    }) =>
       api<BindingItem>(`${basePath}/bindings`, "POST", {
         lane,
         target_ref: targetRef.trim(),
         upstream_secret: upstreamSecret.trim(),
         allowed_actions: allowedActions,
+        allowed_collections: cols,
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       setPanelErr("");
       setSavedMsg(w.bindingSavedMsg);
       setUpstreamSecret("");
+      if (!leaseColsEdited && saved.allowed_collections?.length) {
+        setLeaseCollections(saved.allowed_collections.join(", "));
+      }
       void client.invalidateQueries({ queryKey });
     },
     onError: (err: Error) => {
@@ -1623,14 +1657,17 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
     mutationFn: ({
       targetLane,
       scopes,
+      cols,
     }: {
       targetLane: "dev_test" | "prod";
       scopes: string[];
+      cols: string[];
     }) =>
       api<LeaseResponse>(`${basePath}/leases`, "POST", {
         lane: targetLane,
         ttl_seconds: ttlSeconds,
         scopes,
+        collections: cols,
       }),
     onSuccess: (res) => {
       setPanelErr("");
@@ -1660,6 +1697,7 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
     );
 
   const isOwner = project.role === "owner";
+  const isReviewer = project.role === "reviewer";
   const canConfigureKeys = isOwner || project.role === "admin";
   const bindings = q.data.bindings;
   const hasDevBinding = bindings.some((b) => b.lane === "dev_test");
@@ -1682,29 +1720,44 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       setPanelErr(w.bindSecretEmptyError);
       return;
     }
+    const cols = splitCollections(allowedCollections);
+    if (!cols.length) {
+      setPanelErr(w.bindCollectionsEmptyError);
+      return;
+    }
     const actions: string[] = [];
     if (allowRead) actions.push("read");
     if (allowWrite) actions.push("write");
-    if (isOwner && lane === "prod" && allowDelete) actions.push("delete");
+    if (allowEdit) actions.push("edit");
+    if (allowDelete) actions.push("delete");
     if (!actions.length) {
       setPanelErr(w.bindScopeEmptyError);
       return;
     }
     setPanelErr("");
-    saveBinding.mutate(actions);
+    saveBinding.mutate({ allowedActions: actions, cols });
   }
 
   function requestLease(targetLane: "dev_test" | "prod") {
     if (mint.isPending) return;
+    const cols = splitCollections(leaseCollections);
+    if (!cols.length) {
+      setPanelErr(w.leaseCollectionsEmptyError);
+      return;
+    }
     const scopes: string[] = [];
     if (leaseRead) scopes.push("read");
-    if (leaseWrite) scopes.push("write");
+    if (!isReviewer) {
+      if (leaseWrite) scopes.push("write");
+      if (leaseEdit) scopes.push("edit");
+      if (leaseDelete) scopes.push("delete");
+    }
     if (!scopes.length) {
       setPanelErr(w.leaseScopeEmptyError);
       return;
     }
     setPanelErr("");
-    mint.mutate({ targetLane, scopes });
+    mint.mutate({ targetLane, scopes, cols });
   }
 
   return (
@@ -1733,11 +1786,7 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
             <select
               id="bind-lane"
               value={lane}
-              onChange={(e) => {
-                const next = e.target.value as "dev_test" | "prod";
-                setLane(next);
-                if (next !== "prod") setAllowDelete(false);
-              }}
+              onChange={(e) => setLane(e.target.value as "dev_test" | "prod")}
             >
               <option value="dev_test">{w.laneDevLabel}</option>
               {isOwner && <option value="prod">{w.laneProdLabel}</option>}
@@ -1761,6 +1810,14 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
               onChange={(e) => setUpstreamSecret(e.target.value)}
             />
 
+            <label htmlFor="bind-collections">{w.bindCollectionsLabel}</label>
+            <input
+              id="bind-collections"
+              placeholder={w.bindCollectionsPlaceholder}
+              value={allowedCollections}
+              onChange={(e) => setAllowedCollections(e.target.value)}
+            />
+
             <small>{w.bindScopesLabel}</small>
             <div className="row acs-invite-toggles">
               <Toggle
@@ -1775,14 +1832,18 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
                 value={allowWrite}
                 change={setAllowWrite}
               />
-              {isOwner && lane === "prod" && (
-                <Toggle
-                  checkbox
-                  name={w.scopeDelete}
-                  value={allowDelete}
-                  change={setAllowDelete}
-                />
-              )}
+              <Toggle
+                checkbox
+                name={w.scopeEdit}
+                value={allowEdit}
+                change={setAllowEdit}
+              />
+              <Toggle
+                checkbox
+                name={w.scopeDelete}
+                value={allowDelete}
+                change={setAllowDelete}
+              />
             </div>
 
             <div className="row actions">
@@ -1808,6 +1869,11 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
             </small>
             <h3>{b.target_ref}</h3>
             <div className="row acs-pills">
+              {(b.allowed_collections ?? ["*"]).map((col) => (
+                <span className="acs-pill ok" key={col}>
+                  {w.collectionsLabel}: {col}
+                </span>
+              ))}
               {b.allowed_actions.map((act) => (
                 <span className="acs-pill" key={act}>
                   {act}
@@ -1823,6 +1889,17 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
         {(canDevLease && hasDevBinding) || (canLiveLease && hasProdBinding) ? (
           <>
             <div className="acs-form">
+              <label htmlFor="lease-collections">{w.leaseCollectionsLabel}</label>
+              <input
+                id="lease-collections"
+                placeholder={w.leaseCollectionsPlaceholder}
+                value={leaseCollections}
+                onChange={(e) => {
+                  setLeaseColsEdited(true);
+                  setLeaseCollections(e.target.value);
+                }}
+              />
+
               <small>{w.leaseScopesLabel}</small>
               <div className="row acs-invite-toggles">
                 <Toggle
@@ -1831,12 +1908,28 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
                   value={leaseRead}
                   change={setLeaseRead}
                 />
-                <Toggle
-                  checkbox
-                  name={w.scopeWrite}
-                  value={leaseWrite}
-                  change={setLeaseWrite}
-                />
+                {!isReviewer && (
+                  <>
+                    <Toggle
+                      checkbox
+                      name={w.scopeWrite}
+                      value={leaseWrite}
+                      change={setLeaseWrite}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeEdit}
+                      value={leaseEdit}
+                      change={setLeaseEdit}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeDelete}
+                      value={leaseDelete}
+                      change={setLeaseDelete}
+                    />
+                  </>
+                )}
               </div>
               <label htmlFor="lease-ttl">{w.leaseDurationLabel}</label>
               <select
@@ -1856,7 +1949,7 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
                   disabled={mint.isPending}
                   onClick={() => requestLease("dev_test")}
                 >
-                  {w.createDevLease}
+                  {w.createWorkingLease}
                 </sakuga-button>
               )}
               {canLiveLease && hasProdBinding && (
@@ -1877,6 +1970,18 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
         {issued && (
           <div className="review acs-lease-card">
             <small>{w.leaseNote}</small>
+            <div className="row acs-pills">
+              {(issued.collections ?? ["*"]).map((c) => (
+                <span className="acs-pill ok" key={c}>
+                  {c}
+                </span>
+              ))}
+              {issued.scopes.map((s) => (
+                <span className="acs-pill" key={s}>
+                  {s}
+                </span>
+              ))}
+            </div>
             <div className="endpoint">
               <code>{issued.lease_token}</code>
               <button
