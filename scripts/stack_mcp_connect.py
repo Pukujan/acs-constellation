@@ -116,7 +116,10 @@ def build_headers(
 ) -> dict[str, str]:
     """Build outbound authentication and project-context headers."""
     settings = resolve_settings(cwd, env=env)
-    headers: dict[str, str] = {"Content-Type": "application/json"}
+    headers: dict[str, str] = {
+        "Content-Type": "application/json",
+        "User-Agent": "agent-stack-mcp",
+    }
 
     owner_token = (settings.get("AGENT_STACK_MCP_TOKEN") or "").strip()
     if owner_token:
