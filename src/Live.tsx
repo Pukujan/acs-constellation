@@ -8,6 +8,7 @@ import {
 import { assign, fromPromise, setup } from "xstate";
 import { useMachine } from "@xstate/react";
 import {
+  AlertCircle,
   BookOpen,
   Building2,
   Cable,
@@ -18,7 +19,11 @@ import {
   KeyRound,
   LockKeyhole,
   LogOut,
+  Pencil,
   Plus,
+  RefreshCw,
+  Search,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -58,10 +63,21 @@ type ConnectedApp = {
 type UserSession = {
   authenticated: boolean;
   oauth_configured: boolean;
+  github_repo_access?: boolean;
   user?: { handle: string; email?: string | null };
   default_org_id?: string | null;
   orgs?: OrgSummary[];
   connected_apps?: ConnectedApp[];
+};
+
+type GithubRepoItem = {
+  full_name: string;
+  name: string;
+  owner: string;
+  description: string;
+  private: boolean;
+  default_branch: string;
+  html_url: string;
 };
 
 type ProjectItem = {
@@ -232,6 +248,44 @@ const ROLE_LABEL: Record<RoleName, string> = {
 
 const APP_LIST = ["Antigravity", "Claude Code", "Codex", "Cursor"] as const;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
+
+function ErrorBanner({
+  message,
+  onDismiss,
+  onRetry,
+}: {
+  message: string;
+  onDismiss?: () => void;
+  onRetry?: () => void;
+}) {
+  if (!message) return null;
+  return (
+    <div className="acs-error-banner" role="alert">
+      <AlertCircle aria-hidden="true" />
+      <span>{message}</span>
+      {(onRetry || onDismiss) && (
+        <div className="acs-error-actions">
+          {onRetry && (
+            <button type="button" className="acs-mini-btn" onClick={onRetry}>
+              {w.tryAgain}
+            </button>
+          )}
+          {onDismiss && (
+            <button
+              type="button"
+              className="acs-error-close"
+              aria-label={w.dismissError}
+              onClick={onDismiss}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function slugifyOrgId(name: string): string {
   return name
@@ -325,12 +379,14 @@ function Desk({
       api<{
         user: { handle: string; email?: string | null };
         default_org_id?: string | null;
+        github_repo_access?: boolean;
         orgs: OrgSummary[];
         connected_apps: ConnectedApp[];
       }>("me", "GET", undefined, signal),
     initialData: {
       user: initialSession.user!,
       default_org_id: initialSession.default_org_id,
+      github_repo_access: initialSession.github_repo_access,
       orgs: initialSession.orgs ?? [],
       connected_apps: initialSession.connected_apps ?? [],
     },
@@ -361,8 +417,10 @@ function Desk({
     projects.find((p) => p.repo === selectedRepo) ?? projects[0] ?? null;
 
   const [orgDialogOpen, setOrgDialogOpen] = useState(false);
+  const [editOrgDialogOpen, setEditOrgDialogOpen] = useState(false);
   const [projDialogOpen, setProjDialogOpen] = useState(false);
   const orgDialogRef = useRef<HTMLDialogElement>(null);
+  const editOrgDialogRef = useRef<HTMLDialogElement>(null);
   const projDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -373,6 +431,13 @@ function Desk({
   }, [orgDialogOpen]);
 
   useEffect(() => {
+    const dlg = editOrgDialogRef.current;
+    if (!dlg) return;
+    if (editOrgDialogOpen && !dlg.open) dlg.showModal();
+    if (!editOrgDialogOpen && dlg.open) dlg.close();
+  }, [editOrgDialogOpen]);
+
+  useEffect(() => {
     const dlg = projDialogRef.current;
     if (!dlg) return;
     if (projDialogOpen && !dlg.open) dlg.showModal();
@@ -381,6 +446,7 @@ function Desk({
 
   const canAddProject =
     activeOrg?.base_role === "owner" || activeOrg?.base_role === "admin";
+  const canEditOrg = activeOrg?.base_role === "owner";
 
   return (
     <main className="desk live">
@@ -413,13 +479,24 @@ function Desk({
               <Building2 />
               {w.orgLabel}
             </label>
-            <button
-              type="button"
-              className="acs-mini-btn"
-              onClick={() => setOrgDialogOpen(true)}
-            >
-              <Plus /> {w.newShort}
-            </button>
+            <div className="acs-side-actions">
+              {canEditOrg && (
+                <button
+                  type="button"
+                  className="acs-mini-btn"
+                  onClick={() => setEditOrgDialogOpen(true)}
+                >
+                  <Pencil /> {w.editShort}
+                </button>
+              )}
+              <button
+                type="button"
+                className="acs-mini-btn"
+                onClick={() => setOrgDialogOpen(true)}
+              >
+                <Plus /> {w.newShort}
+              </button>
+            </div>
           </div>
           <select
             id="onboard-org"
@@ -439,6 +516,8 @@ function Desk({
           {canAddProject ? (
             <AddProjectForm
               orgId={effectiveOrgId}
+              existingRepos={projects.map((p) => p.repo)}
+              githubRepoAccess={Boolean(meQuery.data.github_repo_access)}
               onDone={(createdRepo) => {
                 setSelectedRepo(createdRepo);
                 void client.invalidateQueries({ queryKey: ["projects", effectiveOrgId] });
@@ -460,13 +539,24 @@ function Desk({
                 <Building2 />
                 {w.orgLabel}
               </label>
-              <button
-                type="button"
-                className="acs-mini-btn"
-                onClick={() => setOrgDialogOpen(true)}
-              >
-                <Plus /> {w.newShort}
-              </button>
+              <div className="acs-side-actions">
+                {canEditOrg && (
+                  <button
+                    type="button"
+                    className="acs-mini-btn"
+                    onClick={() => setEditOrgDialogOpen(true)}
+                  >
+                    <Pencil /> {w.editShort}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="acs-mini-btn"
+                  onClick={() => setOrgDialogOpen(true)}
+                >
+                  <Plus /> {w.newShort}
+                </button>
+              </div>
             </div>
             <select
               id="org"
@@ -592,6 +682,37 @@ function Desk({
       </dialog>
 
       <dialog
+        ref={editOrgDialogRef}
+        className="acs-dialog"
+        onClose={() => setEditOrgDialogOpen(false)}
+      >
+        <button
+          type="button"
+          className="close"
+          aria-label={w.cancelBtn}
+          onClick={() => setEditOrgDialogOpen(false)}
+        >
+          <X />
+        </button>
+        {editOrgDialogOpen && activeOrg && (
+          <EditOrgForm
+            org={activeOrg}
+            onRenamed={() => {
+              setEditOrgDialogOpen(false);
+              void client.invalidateQueries({ queryKey: ["me"] });
+            }}
+            onDeleted={() => {
+              setEditOrgDialogOpen(false);
+              setOrgId("");
+              setSelectedRepo("");
+              void client.invalidateQueries({ queryKey: ["me"] });
+            }}
+            onCancel={() => setEditOrgDialogOpen(false)}
+          />
+        )}
+      </dialog>
+
+      <dialog
         ref={projDialogRef}
         className="acs-dialog"
         onClose={() => setProjDialogOpen(false)}
@@ -607,6 +728,8 @@ function Desk({
         {projDialogOpen && effectiveOrgId && (
           <AddProjectForm
             orgId={effectiveOrgId}
+            existingRepos={projects.map((p) => p.repo)}
+            githubRepoAccess={Boolean(meQuery.data.github_repo_access)}
             onDone={(createdRepo) => {
               setProjDialogOpen(false);
               setSelectedRepo(createdRepo);
@@ -638,9 +761,6 @@ function CreateOrgForm({
       const cleanName = name.trim();
       const cleanId = (orgId || slugifyOrgId(cleanName)).trim().toLowerCase();
       const cleanRepo = firstRepo.trim().toLowerCase();
-      if (cleanRepo && !REPO_RE.test(cleanRepo)) {
-        throw new Error(w.repoFormatError);
-      }
       const createdOrg = await api<{ org_id: string }>("orgs", "POST", {
         org_id: cleanId,
         name: cleanName,
@@ -664,20 +784,38 @@ function CreateOrgForm({
     onError: (err: Error) => setFormErr(err.message || w.unsaved),
   });
 
+  function submit() {
+    if (create.isPending) return;
+    const cleanName = name.trim();
+    if (!cleanName) {
+      setFormErr(w.orgNameEmptyError);
+      return;
+    }
+    const cleanId = (orgId || slugifyOrgId(cleanName)).trim().toLowerCase();
+    if (!cleanId) {
+      setFormErr(w.orgIdEmptyError);
+      return;
+    }
+    const cleanRepo = firstRepo.trim().toLowerCase();
+    if (cleanRepo && !REPO_RE.test(cleanRepo)) {
+      setFormErr(w.repoFormatError);
+      return;
+    }
+    setFormErr("");
+    create.mutate();
+  }
+
   return (
     <div className="acs-onboard-box">
       <h2>{w.createOrgTitle}</h2>
       <p>{w.createOrgIntro}</p>
-      {formErr && (
-        <Alert>
-          <AlertDescription>{formErr}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
       <form
         className="acs-form"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && !create.isPending) create.mutate();
+          submit();
         }}
       >
         <label htmlFor="new-org-name">{w.orgNameLabel}</label>
@@ -690,7 +828,6 @@ function CreateOrgForm({
             setName(val);
             if (!idEdited) setOrgId(slugifyOrgId(val));
           }}
-          required
         />
         <label htmlFor="new-org-id">{w.orgIdLabel}</label>
         <input
@@ -701,7 +838,6 @@ function CreateOrgForm({
             setIdEdited(true);
             setOrgId(e.target.value.toLowerCase());
           }}
-          required
         />
         <label htmlFor="first-repo">{w.firstRepoLabel}</label>
         <input
@@ -711,13 +847,8 @@ function CreateOrgForm({
           onChange={(e) => setFirstRepo(e.target.value)}
         />
         <div className="row actions">
-          <sakuga-button
-            disabled={create.isPending}
-            onClick={() => {
-              if (name.trim() && !create.isPending) create.mutate();
-            }}
-          >
-            <Plus /> {w.createOrgBtn}
+          <sakuga-button disabled={create.isPending} onClick={submit}>
+            <Plus /> {create.isPending ? w.creatingBtn : w.createOrgBtn}
           </sakuga-button>
           {onCancel && (
             <Button type="button" variant="outline" onClick={onCancel}>
@@ -730,25 +861,188 @@ function CreateOrgForm({
   );
 }
 
+function EditOrgForm({
+  org,
+  onRenamed,
+  onDeleted,
+  onCancel,
+}: {
+  org: OrgSummary;
+  onRenamed: () => void;
+  onDeleted: () => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(org.name);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [formErr, setFormErr] = useState("");
+
+  const rename = useMutation({
+    mutationFn: (cleanName: string) =>
+      api(`orgs/${org.org_id}`, "PATCH", { name: cleanName }),
+    onSuccess: () => {
+      setFormErr("");
+      onRenamed();
+    },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
+  });
+
+  const remove = useMutation({
+    mutationFn: () => api(`orgs/${org.org_id}`, "DELETE"),
+    onSuccess: () => {
+      setFormErr("");
+      onDeleted();
+    },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
+  });
+
+  function submitRename() {
+    if (rename.isPending || remove.isPending) return;
+    const clean = name.trim();
+    if (!clean) {
+      setFormErr(w.orgNameEmptyError);
+      return;
+    }
+    setFormErr("");
+    rename.mutate(clean);
+  }
+
+  return (
+    <div className="acs-onboard-box">
+      <h2>{w.editOrgTitle}</h2>
+      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
+      <form
+        className="acs-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitRename();
+        }}
+      >
+        <label htmlFor="edit-org-name">{w.orgNameLabel}</label>
+        <input
+          id="edit-org-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <div className="row actions">
+          <sakuga-button
+            disabled={rename.isPending || remove.isPending}
+            onClick={submitRename}
+          >
+            {rename.isPending ? w.savingBtn : w.saveChangesBtn}
+          </sakuga-button>
+          <Button type="button" variant="outline" onClick={onCancel}>
+            {w.cancelBtn}
+          </Button>
+        </div>
+      </form>
+      <div className="acs-danger-zone">
+        {!confirmDelete ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2 /> {w.deleteOrgBtn}
+          </Button>
+        ) : (
+          <div className="acs-confirm-box">
+            <p>{w.deleteOrgConfirm}</p>
+            <div className="row actions">
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate()}
+              >
+                {remove.isPending ? w.deletingBtn : w.confirmDeleteBtn}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={remove.isPending}
+                onClick={() => setConfirmDelete(false)}
+              >
+                {w.cancelBtn}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AddProjectForm({
   orgId,
+  existingRepos = [],
+  githubRepoAccess = false,
   onDone,
   onCancel,
 }: {
   orgId: string;
+  existingRepos?: string[];
+  githubRepoAccess?: boolean;
   onDone: (repo: string) => void;
   onCancel?: () => void;
 }) {
+  const [mode, setMode] = useState<"pick" | "create" | "manual">("pick");
+  const [search, setSearch] = useState("");
   const [repo, setRepo] = useState("");
+  const [newRepoName, setNewRepoName] = useState("");
+  const [isPrivate, setIsPrivate] = useState(true);
   const [description, setDescription] = useState("");
   const [formErr, setFormErr] = useState("");
+
+  const existingSet = new Set(existingRepos.map((r) => r.toLowerCase()));
+
+  const reposQuery = useQuery({
+    queryKey: ["github-repos"],
+    enabled: mode === "pick" || mode === "create",
+    queryFn: ({ signal }) =>
+      api<{ repos: GithubRepoItem[]; needs_reconnect: boolean }>(
+        "github/repos",
+        "GET",
+        undefined,
+        signal,
+      ),
+  });
+
+  const connectExisting = useMutation({
+    mutationFn: (item: GithubRepoItem) =>
+      api<{ repo: string }>(`orgs/${orgId}/projects`, "POST", {
+        repo: item.full_name,
+        description: item.description,
+      }),
+    onSuccess: (res) => {
+      setFormErr("");
+      onDone(res.repo);
+    },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
+  });
+
+  const createGithubRepo = useMutation({
+    mutationFn: () =>
+      api<{ repo: GithubRepoItem; project?: { repo: string } }>(
+        "github/repos",
+        "POST",
+        {
+          name: newRepoName.trim(),
+          description: description.trim(),
+          private: isPrivate,
+          org_id: orgId,
+        },
+      ),
+    onSuccess: (res) => {
+      setFormErr("");
+      onDone(res.project?.repo || res.repo.full_name);
+    },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
+  });
 
   const add = useMutation({
     mutationFn: async () => {
       const cleanRepo = repo.trim().toLowerCase();
-      if (!REPO_RE.test(cleanRepo)) {
-        throw new Error(w.repoFormatError);
-      }
       return api<{ repo: string }>(`orgs/${orgId}/projects`, "POST", {
         repo: cleanRepo,
         description: description.trim(),
@@ -761,53 +1055,290 @@ function AddProjectForm({
     onError: (err: Error) => setFormErr(err.message || w.unsaved),
   });
 
+  const needle = search.trim().toLowerCase();
+  const filteredRepos = (reposQuery.data?.repos ?? []).filter(
+    (item) =>
+      !needle ||
+      item.full_name.toLowerCase().includes(needle) ||
+      item.description.toLowerCase().includes(needle),
+  );
+  const needsReconnect =
+    reposQuery.data?.needs_reconnect === true ||
+    (!githubRepoAccess && reposQuery.data?.needs_reconnect !== false);
+
+  function submitCreate() {
+    if (createGithubRepo.isPending) return;
+    const cleanName = newRepoName.trim();
+    if (!cleanName) {
+      setFormErr(w.repoNameEmptyError);
+      return;
+    }
+    if (
+      cleanName === "." ||
+      cleanName === ".." ||
+      !REPO_NAME_RE.test(cleanName)
+    ) {
+      setFormErr(w.repoNameFormatError);
+      return;
+    }
+    setFormErr("");
+    createGithubRepo.mutate();
+  }
+
+  function submitManual() {
+    if (add.isPending) return;
+    const cleanRepo = repo.trim().toLowerCase();
+    if (!cleanRepo) {
+      setFormErr(w.repoEmptyError);
+      return;
+    }
+    if (!REPO_RE.test(cleanRepo)) {
+      setFormErr(w.repoFormatError);
+      return;
+    }
+    setFormErr("");
+    add.mutate();
+  }
+
   return (
     <div className="acs-onboard-box">
       <h2>{w.addProjectTitle}</h2>
       <p>{w.addProjectIntro}</p>
-      {formErr && (
-        <Alert>
-          <AlertDescription>{formErr}</AlertDescription>
-        </Alert>
-      )}
-      <form
-        className="acs-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (repo.trim() && !add.isPending) add.mutate();
-        }}
-      >
-        <label htmlFor="new-proj-repo">{w.repoInputLabel}</label>
-        <input
-          id="new-proj-repo"
-          placeholder={w.repoPlaceholder}
-          value={repo}
-          onChange={(e) => setRepo(e.target.value)}
-          required
-        />
-        <label htmlFor="new-proj-desc">{w.projectDescLabel}</label>
-        <input
-          id="new-proj-desc"
-          placeholder={w.projectDescPlaceholder}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-        <div className="row actions">
-          <sakuga-button
-            disabled={add.isPending}
+
+      <div className="acs-mode-tabs" role="tablist">
+        {(
+          [
+            ["pick", w.modePickRepo],
+            ["create", w.modeCreateRepo],
+            ["manual", w.modeManualRepo],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mode === key}
+            className={mode === key ? "acs-tab-btn active" : "acs-tab-btn"}
             onClick={() => {
-              if (repo.trim() && !add.isPending) add.mutate();
+              setMode(key);
+              setFormErr("");
             }}
           >
-            <Plus /> {w.addProjectBtn}
-          </sakuga-button>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
+
+      {mode === "pick" && (
+        <div className="acs-picker-box">
+          {reposQuery.isPending ? (
+            <p role="status">{w.loadingRepos}</p>
+          ) : reposQuery.isError ? (
+            <ErrorBanner
+              message={(reposQuery.error as Error)?.message || w.reposLoadFailed}
+              onRetry={() => void reposQuery.refetch()}
+            />
+          ) : needsReconnect ? (
+            <div className="acs-reconnect-box">
+              <p>{w.reconnectGithubMsg}</p>
+              <div className="row actions">
+                <sakuga-button
+                  onClick={() => location.assign("/api/workspace/login")}
+                >
+                  <Github /> {w.reconnectGithubBtn}
+                </sakuga-button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setMode("manual")}
+                >
+                  {w.modeManualRepo}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="acs-search-row">
+                <div className="acs-search-input">
+                  <Search aria-hidden="true" />
+                  <input
+                    aria-label={w.searchReposPlaceholder}
+                    placeholder={w.searchReposPlaceholder}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void reposQuery.refetch()}
+                  aria-label={w.refreshReposBtn}
+                >
+                  <RefreshCw />
+                </Button>
+              </div>
+              {!filteredRepos.length ? (
+                <p>
+                  {reposQuery.data?.repos.length
+                    ? w.noMatchingRepos
+                    : w.noReposFound}
+                </p>
+              ) : (
+                <div className="acs-repo-list">
+                  {filteredRepos.map((item) => {
+                    const already = existingSet.has(
+                      item.full_name.toLowerCase(),
+                    );
+                    const busy =
+                      connectExisting.isPending &&
+                      connectExisting.variables?.full_name === item.full_name;
+                    return (
+                      <div className="acs-repo-row" key={item.full_name}>
+                        <div className="acs-repo-meta">
+                          <strong>
+                            {item.full_name}
+                            <span className="acs-vis-pill">
+                              {item.private ? w.privateBadge : w.publicBadge}
+                            </span>
+                          </strong>
+                          {item.description && <small>{item.description}</small>}
+                        </div>
+                        {already ? (
+                          <span className="acs-pill ok">
+                            <Check /> {w.connectedBadge}
+                          </span>
+                        ) : (
+                          <Button
+                            type="button"
+                            disabled={connectExisting.isPending}
+                            onClick={() => connectExisting.mutate(item)}
+                          >
+                            {busy ? w.connectingBtn : w.connectBtn}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
           {onCancel && (
-            <Button type="button" variant="outline" onClick={onCancel}>
-              {w.cancelBtn}
-            </Button>
+            <div className="row actions">
+              <Button type="button" variant="outline" onClick={onCancel}>
+                {w.cancelBtn}
+              </Button>
+            </div>
           )}
         </div>
-      </form>
+      )}
+
+      {mode === "create" &&
+        (reposQuery.isPending ? (
+          <p role="status">{w.loadingRepos}</p>
+        ) : needsReconnect ? (
+          <div className="acs-reconnect-box">
+            <p>{w.reconnectGithubMsg}</p>
+            <div className="row actions">
+              <sakuga-button
+                onClick={() => location.assign("/api/workspace/login")}
+              >
+                <Github /> {w.reconnectGithubBtn}
+              </sakuga-button>
+              {onCancel && (
+                <Button type="button" variant="outline" onClick={onCancel}>
+                  {w.cancelBtn}
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <form
+            className="acs-form"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitCreate();
+            }}
+          >
+            <label htmlFor="create-gh-repo">{w.newRepoNameLabel}</label>
+            <input
+              id="create-gh-repo"
+              placeholder={w.newRepoNamePlaceholder}
+              value={newRepoName}
+              onChange={(e) => setNewRepoName(e.target.value)}
+            />
+            <label htmlFor="create-gh-desc">{w.projectDescLabel}</label>
+            <input
+              id="create-gh-desc"
+              placeholder={w.projectDescPlaceholder}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            <div className="row acs-invite-toggles">
+              <Toggle
+                checkbox
+                name={w.newRepoPrivateLabel}
+                value={isPrivate}
+                change={setIsPrivate}
+              />
+            </div>
+            <div className="row actions">
+              <sakuga-button
+                disabled={createGithubRepo.isPending}
+                onClick={submitCreate}
+              >
+                <Plus />{" "}
+                {createGithubRepo.isPending
+                  ? w.creatingBtn
+                  : w.createAndConnectBtn}
+              </sakuga-button>
+              {onCancel && (
+                <Button type="button" variant="outline" onClick={onCancel}>
+                  {w.cancelBtn}
+                </Button>
+              )}
+            </div>
+          </form>
+        ))}
+
+      {mode === "manual" && (
+        <form
+          className="acs-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitManual();
+          }}
+        >
+          <label htmlFor="new-proj-repo">{w.repoInputLabel}</label>
+          <input
+            id="new-proj-repo"
+            placeholder={w.repoPlaceholder}
+            value={repo}
+            onChange={(e) => setRepo(e.target.value)}
+          />
+          <label htmlFor="new-proj-desc">{w.projectDescLabel}</label>
+          <input
+            id="new-proj-desc"
+            placeholder={w.projectDescPlaceholder}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          <div className="row actions">
+            <sakuga-button disabled={add.isPending} onClick={submitManual}>
+              <Plus /> {add.isPending ? w.addingBtn : w.addProjectBtn}
+            </sakuga-button>
+            {onCancel && (
+              <Button type="button" variant="outline" onClick={onCancel}>
+                {w.cancelBtn}
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
     </div>
   );
 }
@@ -821,6 +1352,7 @@ function ReviewsPanel({
 }) {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
+  const [formErr, setFormErr] = useState("");
   const basePath = `orgs/${orgId}/projects/${project.repo}`;
   const queryKey = ["reviews", orgId, project.repo];
   const q = useQuery({
@@ -832,16 +1364,18 @@ function ReviewsPanel({
   const createReview = useMutation({
     mutationFn: () =>
       api(`${basePath}/reviews`, "POST", {
-        title,
-        summary,
+        title: title.trim(),
+        summary: summary.trim(),
         harness: "Antigravity",
       }),
     onSuccess: () => {
+      setFormErr("");
       setTitle("");
       setSummary("");
       void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: ["projects", orgId] });
     },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
   });
 
   const decide = useMutation({
@@ -853,6 +1387,8 @@ function ReviewsPanel({
       decision: "approve_and_merge" | "approve_visual" | "request_changes";
     }) =>
       api(`${basePath}/reviews/${reviewId}/decision`, "POST", { decision }),
+    onSuccess: () => setFormErr(""),
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
     onSettled: () => {
       void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: ["projects", orgId] });
@@ -862,23 +1398,35 @@ function ReviewsPanel({
   if (q.isPending) return <p role="status">Loading…</p>;
   if (q.isError)
     return (
-      <Alert>
-        <AlertDescription>{w.error}</AlertDescription>
-        <Button onClick={() => q.refetch()}>{w.tryAgain}</Button>
-      </Alert>
+      <ErrorBanner
+        message={(q.error as Error)?.message || w.error}
+        onRetry={() => void q.refetch()}
+      />
     );
 
   const canMerge = project.role === "owner" || project.role === "admin";
   const isReviewer = project.role === "reviewer";
 
+  function submitReview() {
+    if (createReview.isPending) return;
+    if (!title.trim()) {
+      setFormErr(w.reviewTitleEmptyError);
+      return;
+    }
+    setFormErr("");
+    createReview.mutate();
+  }
+
   return (
     <>
+      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
       {!isReviewer && (
         <form
           className="acs-form"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (title.trim()) createReview.mutate();
+            submitReview();
           }}
         >
           <input
@@ -886,7 +1434,6 @@ function ReviewsPanel({
             placeholder={w.reviewTitleLabel}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            required
           />
           <input
             aria-label={w.reviewSummaryLabel}
@@ -895,7 +1442,7 @@ function ReviewsPanel({
             onChange={(e) => setSummary(e.target.value)}
           />
           <Button type="submit" disabled={createReview.isPending}>
-            <Plus /> {w.openReview}
+            <Plus /> {createReview.isPending ? w.addingBtn : w.openReview}
           </Button>
         </form>
       )}
@@ -972,6 +1519,7 @@ function DecisionsPanel({
   const [title, setTitle] = useState("");
   const [rationale, setRationale] = useState("");
   const [supersedesId, setSupersedesId] = useState("");
+  const [formErr, setFormErr] = useState("");
   const basePath = `orgs/${orgId}/projects/${project.repo}`;
   const queryKey = ["decisions", orgId, project.repo];
   const q = useQuery({
@@ -988,37 +1536,51 @@ function DecisionsPanel({
   const save = useMutation({
     mutationFn: () =>
       api(`${basePath}/decisions`, "POST", {
-        title,
-        rationale,
+        title: title.trim(),
+        rationale: rationale.trim(),
         supersedes_id: supersedesId || null,
       }),
     onSuccess: () => {
+      setFormErr("");
       setTitle("");
       setRationale("");
       setSupersedesId("");
       void client.invalidateQueries({ queryKey });
     },
+    onError: (err: Error) => setFormErr(err.message || w.unsaved),
   });
 
   if (q.isPending) return <p role="status">Loading…</p>;
   if (q.isError)
     return (
-      <Alert>
-        <AlertDescription>{w.error}</AlertDescription>
-        <Button onClick={() => q.refetch()}>{w.tryAgain}</Button>
-      </Alert>
+      <ErrorBanner
+        message={(q.error as Error)?.message || w.error}
+        onRetry={() => void q.refetch()}
+      />
     );
 
   const currentItems = q.data.decisions.filter((d) => d.status === "current");
 
+  function submitDecision() {
+    if (save.isPending) return;
+    if (!title.trim()) {
+      setFormErr(w.decisionTitleEmptyError);
+      return;
+    }
+    setFormErr("");
+    save.mutate();
+  }
+
   return (
     <>
+      <ErrorBanner message={formErr} onDismiss={() => setFormErr("")} />
       {project.role !== "reviewer" && (
         <form
           className="acs-form"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (title.trim()) save.mutate();
+            submitDecision();
           }}
         >
           <input
@@ -1026,7 +1588,6 @@ function DecisionsPanel({
             placeholder={w.decisionTitleLabel}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            required
           />
           <input
             aria-label={w.decisionNoteLabel}
@@ -1048,12 +1609,8 @@ function DecisionsPanel({
               ))}
             </select>
           )}
-          <sakuga-button
-            onClick={() => {
-              if (title.trim() && !save.isPending) save.mutate();
-            }}
-          >
-            {w.saveDecision}
+          <sakuga-button disabled={save.isPending} onClick={submitDecision}>
+            {save.isPending ? w.savingBtn : w.saveDecision}
           </sakuga-button>
         </form>
       )}
@@ -1092,6 +1649,7 @@ function TeamPanel({
   const [invLease, setInvLease] = useState(true);
   const [invLive, setInvLive] = useState(false);
   const [invPub, setInvPub] = useState(false);
+  const [panelErr, setPanelErr] = useState("");
 
   const canManage = viewerRole === "owner" || viewerRole === "admin";
   const isOwner = viewerRole === "owner";
@@ -1120,6 +1678,8 @@ function TeamPanel({
         "PATCH",
         patch,
       ),
+    onSuccess: () => setPanelErr(""),
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
     onSettled: () => {
       void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: ["projects", orgId] });
@@ -1138,34 +1698,44 @@ function TeamPanel({
         publisher: inviteRole === "reviewer" ? false : invPub,
       }),
     onSuccess: () => {
+      setPanelErr("");
       setTarget("");
       void client.invalidateQueries({ queryKey });
     },
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
   });
 
   const revokeInvite = useMutation({
     mutationFn: (inviteId: string) =>
       api(`orgs/${orgId}/invites/${inviteId}`, "DELETE"),
+    onSuccess: () => setPanelErr(""),
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
 
   if (q.isPending) return <p role="status">Loading…</p>;
   if (q.isError)
     return (
-      <Alert>
-        <AlertDescription>{w.error}</AlertDescription>
-        <Button onClick={() => q.refetch()}>{w.tryAgain}</Button>
-      </Alert>
+      <ErrorBanner
+        message={(q.error as Error)?.message || w.error}
+        onRetry={() => void q.refetch()}
+      />
     );
+
+  function submitInvite() {
+    if (sendInvite.isPending) return;
+    if (!target.trim()) {
+      setPanelErr(w.inviteEmptyError);
+      return;
+    }
+    setPanelErr("");
+    sendInvite.mutate();
+  }
 
   return (
     <>
       <p>{w.managed}</p>
-      {(togglePerm.isError || sendInvite.isError) && (
-        <Alert>
-          <AlertDescription>{w.unsaved}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorBanner message={panelErr} onDismiss={() => setPanelErr("")} />
       <div className="person acs-team-grid">
         <strong>GitHub</strong>
         <small>{w.colDev}</small>
@@ -1247,9 +1817,10 @@ function TeamPanel({
           <h2>{w.inviteHeading}</h2>
           <form
             className="acs-form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              if (target.trim()) sendInvite.mutate();
+              submitInvite();
             }}
           >
             <input
@@ -1257,7 +1828,6 @@ function TeamPanel({
               placeholder={w.invitePlaceholder}
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              required
             />
             <select
               aria-label={w.inviteRoleLabel}
@@ -1304,11 +1874,9 @@ function TeamPanel({
             </div>
             <sakuga-button
               disabled={sendInvite.isPending}
-              onClick={() => {
-                if (target.trim() && !sendInvite.isPending) sendInvite.mutate();
-              }}
+              onClick={submitInvite}
             >
-              <Plus /> {w.sendInvite}
+              <Plus /> {sendInvite.isPending ? w.sendingBtn : w.sendInvite}
             </sakuga-button>
           </form>
         </section>
@@ -1345,6 +1913,7 @@ function TeamPanel({
 function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) {
   const [issued, setIssued] = useState<LeaseResponse | null>(null);
   const [copied, setCopied] = useState(false);
+  const [panelErr, setPanelErr] = useState("");
   const basePath = `orgs/${orgId}/projects/${project.repo}`;
   const q = useQuery({
     queryKey: ["bindings", orgId, project.repo],
@@ -1365,24 +1934,30 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
         scopes: ["read", "write"],
       }),
     onSuccess: (res) => {
+      setPanelErr("");
       setIssued(res);
       setCopied(false);
     },
+    onError: (err: Error) => setPanelErr(err.message || w.noRole),
   });
 
   const revoke = useMutation({
     mutationFn: (leaseId: string) =>
       api(`orgs/${orgId}/leases/${leaseId}`, "DELETE"),
-    onSuccess: () => setIssued(null),
+    onSuccess: () => {
+      setPanelErr("");
+      setIssued(null);
+    },
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
   });
 
   if (q.isPending) return <p role="status">Loading…</p>;
   if (q.isError)
     return (
-      <Alert>
-        <AlertDescription>{w.error}</AlertDescription>
-        <Button onClick={() => q.refetch()}>{w.tryAgain}</Button>
-      </Alert>
+      <ErrorBanner
+        message={(q.error as Error)?.message || w.error}
+        onRetry={() => void q.refetch()}
+      />
     );
 
   const canDevLease =
@@ -1395,11 +1970,7 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
   return (
     <>
       <p>{w.keysIntro}</p>
-      {mint.isError && (
-        <Alert>
-          <AlertDescription>{w.noRole}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorBanner message={panelErr} onDismiss={() => setPanelErr("")} />
       {!q.data.bindings.length && <p>{w.noBindings}</p>}
       {q.data.bindings.map((b) => (
         <div className="tool" key={b.binding_id}>
