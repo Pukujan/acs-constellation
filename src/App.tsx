@@ -6,7 +6,6 @@ import {
   Check,
   Copy,
   Hand,
-  Sparkles,
   BookOpen,
   RotateCcw,
   Pause,
@@ -178,31 +177,15 @@ function Home() {
     </main>
   );
 }
-function Entry() {
-  return (
-    <main className="entry">
-      <header>
-        <Brand />
-      </header>
-      <article className="panel">
-        <img src="/spark.svg" alt="" />
-        <h1>Meet your workspace!</h1>
-        <p>{copy.preview}</p>
-        <sakuga-button
-          onClick={() =>
-            setTimeout(() => location.assign("/workspace/preview"), 800)
-          }
-        >
-          <Sparkles /> Explore demo
-        </sakuga-button>
-        <a href="/">{copy.back}</a>
-      </article>
-    </main>
-  );
-}
+const Live = lazy(() => import("./Live"));
 export default function App() {
   const route = location.pathname.replace(/\/+$/, "");
-  if (route === "/workspace") return <Entry />;
+  if (route === "/workspace")
+    return (
+      <Suspense fallback={<Brand />}>
+        <Live />
+      </Suspense>
+    );
   if (route === "/workspace/preview")
     return (
       <Suspense fallback={<Brand />}>

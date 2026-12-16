@@ -43,3 +43,6 @@ deploy/gravebuster/.deploy.lock
 deploy/gravebuster/*.log
 .gate-report.jsonl
 .dyad/
+
+workspace-api/target/
+*.sqlite*

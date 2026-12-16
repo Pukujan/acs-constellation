@@ -6,12 +6,10 @@ ACS brings the changes a team makes across coding tools into one human review.
 | --- | --- |
 | `/` | Strike a peak with a pointer, touch or keys 1–3. The next strike restores the previous peak. How ACS works opens an example review and the coordinator address. |
 | `/brand.html` | Try the original switch, checkbox and button animations on the motion board. |
-| `/workspace` | See the entry screen for GitHub sign-in. |
+| `/workspace` | Sign in with GitHub and open the assigned project workspace. |
 | `/workspace/preview` | Switch between three sample projects in two teams, review a change, save a summary, and adjust teammate roles as the owner. |
 
-The workspace is a design preview. All changes are in memory and reset on reload.
-GitHub authentication, project discovery, tenant isolation, permission checks and live publishing belong to [the workspace backend](https://github.com/Pukujan/acs-constellation/issues/7).
-The site never asks visitors for an access token.
+The signed-in workspace uses TanStack Query for repository data, XState 5 for the session lifecycle and shadcn tabs, buttons and alerts. The Rust [Axum API](workspace-api/README.md) handles GitHub App sign-in, repository membership, SQLite permissions and optional project integrations. The demo route is separate and keeps its sample data in memory.
 
 ## Interaction
 

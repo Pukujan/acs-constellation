@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import {
   GitPullRequest,
   BookOpen,
@@ -15,32 +15,7 @@ import { Brand, Endpoint, Review } from "./App";
 import copy from "../content/acs.json";
 import { projects } from "../content/projects";
 
-function Toggle({
-  name,
-  value,
-  change,
-  checkbox = false,
-}: {
-  name: string;
-  value: boolean;
-  change: (v: boolean) => void;
-  checkbox?: boolean;
-}) {
-  const element = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = element.current as HTMLElement & { checked: boolean };
-    const update = () => change(el.checked);
-    el.addEventListener("change", update);
-    return () => el.removeEventListener("change", update);
-  }, [change]);
-  return checkbox ? (
-    <sakuga-checkbox ref={element} checked={value}>
-      {name}
-    </sakuga-checkbox>
-  ) : (
-    <sakuga-toggle ref={element} label={name} checked={value} />
-  );
-}
+import { Toggle } from "./Toggle";
 const tabs = [
   ["Review", GitPullRequest],
   ["Decisions", BookOpen],

@@ -11,7 +11,18 @@
 name: acs-web
 
 services:
+  workspace:
+    build: ../../workspace-api
+    restart: unless-stopped
+    environment:
+      ACS_CLIENT_ID: ${ACS_CLIENT_ID:-}
+      ACS_CLIENT_SECRET: ${ACS_CLIENT_SECRET:-}
+      ACS_PROJECTS: ${ACS_PROJECTS:-}
+    volumes:
+      - workspace-state:/state
   web:
+    networks:
+      default: {}
     container_name: acs-web
     image: ${ACS_WEB_IMAGE:-acs-web:local}
     build:
@@ -31,3 +42,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  workspace-state: {}

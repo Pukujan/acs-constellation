@@ -578,3 +578,24 @@ summary {
   -webkit-text-stroke-color: var(--ink);
   text-shadow: 3px 5px var(--ink);
 }
+.live button[data-state="active"] {
+  background: #eeedff;
+}
+.live article,
+.live .person strong {
+  overflow-wrap: anywhere;
+}
+.live .draft {
+  white-space: pre-wrap;
+}
+.live aside {
+  min-width: 0;
+}
+@media (max-width: 820px) {
+  .live nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .live nav button {
+    font-size: clamp(9px, 2.6vw, 12px);
+  }
+}
