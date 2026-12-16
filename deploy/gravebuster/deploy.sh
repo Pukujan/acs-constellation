@@ -370,10 +370,7 @@ fi
 
 # Build first, swap second: a failed build must leave the running site untouched.
 log "building image"
-ACS_WEB_IMAGE="$NEW_IMAGE" ACS_BUILD_SHA="$SHA" compose build web workspace || die "docker compose build failed"
-
-log "starting workspace API"
-compose up -d --no-deps workspace || die "workspace API failed"
+ACS_WEB_IMAGE="$NEW_IMAGE" ACS_BUILD_SHA="$SHA" compose build web || die "docker compose build failed"
 
 log "swapping container"
 ACS_WEB_IMAGE="$NEW_IMAGE" compose up -d --no-deps web || die "docker compose up failed"
