@@ -1858,6 +1858,19 @@ function TeamPanel({
               </div>
             )}
           </>
+        ) : govQ.isError ? (
+          <div className="acs-reconnect-box">
+            <p>{w.govReconnectMsg}</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                window.location.href = "/api/workspace/login";
+              }}
+            >
+              {w.reconnectGithubBtn}
+            </Button>
+          </div>
         ) : null}
       </section>
 
