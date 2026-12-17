@@ -188,4 +188,33 @@ export const words = {
   orgNameEmptyError: "Enter an organization name first.",
   orgIdEmptyError: "Enter a workspace ID first.",
   inviteEmptyError: "Enter a GitHub handle or email first.",
+  governanceHeading: "Repository governance & visuals",
+  governanceIntro:
+    "Check whether this repository enforces the plain pull-request card, live ACS server rules, before-and-after visuals, and branch protection.",
+  governanceReadyBadge: "Protected & enforced",
+  governanceSetupBadge: "Needs setup",
+  governanceApplyBtn: "Enable full governance on GitHub",
+  governanceApplyingBtn: "Enabling on GitHub…",
+  governanceAppliedMsg:
+    "Governance templates, live rules, and checks updated on GitHub.",
+  governanceOpenPrLink: "Open governance pull request",
+  governancePlanGatedNote:
+    "Files and workflows were installed. Branch rulesets require a public repository or upgraded GitHub plan.",
+  govCheckPrTemplate: "Pull-request template",
+  govCheckAgentsRules: "Shared agent rules",
+  govCheckPrReview: "Strict PR review & receipts",
+  govCheckAdopterGate: "Issue-link gate",
+  govCheckVisuals: "Before & after visuals",
+  govCheckBranchProt: "Branch protection",
+  govReconnectMsg:
+    "Reconnect GitHub with repository permission to inspect or enable governance checks.",
+  mcpConnectBtn: "Generate my coding-app config",
+  mcpConnectingBtn: "Generating config…",
+  mcpConnectHint:
+    "Creates a personal 30-day server token tied to your GitHub login and saved team groups. Store it safely — it is shown once.",
+  mcpTokenLabel: "Personal coding-app token (30 days)",
+  mcpAntigravityLabel: "Antigravity & Claude Code config",
+  mcpCodexLabel: "Codex config",
+  copyText: "Copy",
+  copiedText: "Copied",
 };

@@ -155,6 +155,32 @@ type LeaseResponse = {
   collections?: string[];
 };
 
+type GovernanceState = {
+  repo: string;
+  default_branch?: string;
+  private?: boolean;
+  needs_reconnect?: boolean;
+  ready: boolean;
+  applied_via?: string;
+  pr_url?: string | null;
+  branch_protection_status?: string;
+  checks: {
+    pr_template: boolean;
+    agents_governance: boolean;
+    pr_review_workflow: boolean;
+    adopter_check_workflow: boolean;
+    visuals_workflows: boolean;
+    branch_protection: boolean;
+  };
+};
+
+type McpTokenResponse = {
+  token: string;
+  handle: string;
+  mcp_url: string;
+  expires_at: number;
+};
+
 const client = new QueryClient({
   defaultOptions: {
     queries: { retry: false, gcTime: 0, refetchOnWindowFocus: "always" },
@@ -1402,6 +1428,7 @@ function TeamPanel({
   const [mTtl, setMTtl] = useState(3600);
 
   const [panelErr, setPanelErr] = useState("");
+  const [govMsg, setGovMsg] = useState("");
 
   const canManage = viewerRole === "owner" || viewerRole === "admin";
   const isOwner = viewerRole === "owner";
@@ -1415,6 +1442,40 @@ function TeamPanel({
         undefined,
         signal,
       ),
+  });
+
+  const govKey = ["governance", orgId, project.repo];
+  const govQ = useQuery({
+    queryKey: govKey,
+    queryFn: ({ signal }) =>
+      api<GovernanceState>(
+        `orgs/${orgId}/projects/${project.repo}/governance`,
+        "GET",
+        undefined,
+        signal,
+      ),
+  });
+
+  const applyGov = useMutation({
+    mutationFn: () =>
+      api<GovernanceState>(
+        `orgs/${orgId}/projects/${project.repo}/governance/apply`,
+        "POST",
+        { strict: true },
+      ),
+    onSuccess: (res) => {
+      setPanelErr("");
+      setGovMsg(
+        res.branch_protection_status === "plan_gated"
+          ? w.governancePlanGatedNote
+          : w.governanceAppliedMsg,
+      );
+      void client.invalidateQueries({ queryKey: govKey });
+    },
+    onError: (err: Error) => {
+      setGovMsg("");
+      setPanelErr(err.message || w.unsaved);
+    },
   });
 
   const togglePerm = useMutation({
@@ -1714,6 +1775,91 @@ function TeamPanel({
     <>
       <p>{w.managed}</p>
       <ErrorBanner message={panelErr} onDismiss={() => setPanelErr("")} />
+      {govMsg && (
+        <div className="acs-success-banner" role="status">
+          <Check aria-hidden="true" />
+          <span>{govMsg}</span>
+        </div>
+      )}
+
+      <section className="acs-gov-card">
+        <div className="acs-section-head">
+          <div>
+            <h2>{w.governanceHeading}</h2>
+            <p>{w.governanceIntro}</p>
+          </div>
+          {govQ.data && (
+            <span className={govQ.data.ready ? "acs-pill ok" : "acs-pill"}>
+              {govQ.data.ready ? w.governanceReadyBadge : w.governanceSetupBadge}
+            </span>
+          )}
+        </div>
+        {govQ.isPending ? (
+          <p className="acs-muted-note" role="status">
+            {w.checking}
+          </p>
+        ) : govQ.data?.needs_reconnect ? (
+          <div className="acs-reconnect-box">
+            <p>{w.govReconnectMsg}</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                window.location.href = "/api/workspace/login";
+              }}
+            >
+              {w.reconnectGithubBtn}
+            </Button>
+          </div>
+        ) : govQ.data ? (
+          <>
+            <div className="row acs-pills">
+              {(
+                [
+                  [w.govCheckPrTemplate, govQ.data.checks.pr_template],
+                  [w.govCheckAgentsRules, govQ.data.checks.agents_governance],
+                  [w.govCheckPrReview, govQ.data.checks.pr_review_workflow],
+                  [w.govCheckAdopterGate, govQ.data.checks.adopter_check_workflow],
+                  [w.govCheckVisuals, govQ.data.checks.visuals_workflows],
+                  [w.govCheckBranchProt, govQ.data.checks.branch_protection],
+                ] as const
+              ).map(([label, ok]) => (
+                <span className={ok ? "acs-pill ok" : "acs-pill"} key={label}>
+                  {ok ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
+                  {label}
+                </span>
+              ))}
+            </div>
+            {govQ.data.pr_url && (
+              <p className="acs-muted-note">
+                <a
+                  className="acs-guide-link"
+                  href={govQ.data.pr_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>{w.governanceOpenPrLink}</span>
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              </p>
+            )}
+            {canManage && (
+              <div className="row actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={applyGov.isPending}
+                  onClick={() => applyGov.mutate()}
+                >
+                  {applyGov.isPending
+                    ? w.governanceApplyingBtn
+                    : w.governanceApplyBtn}
+                </Button>
+              </div>
+            )}
+          </>
+        ) : null}
+      </section>
 
       <section className="acs-groups-section">
         <div className="acs-section-head">
@@ -2459,6 +2605,8 @@ function KeysPanel({
 
   const [issued, setIssued] = useState<LeaseResponse | null>(null);
   const [copied, setCopied] = useState(false);
+  const [mcpConfig, setMcpConfig] = useState<McpTokenResponse | null>(null);
+  const [copiedSnippet, setCopiedSnippet] = useState("");
   const [panelErr, setPanelErr] = useState("");
 
   const basePath = `orgs/${orgId}/projects/${project.repo}`;
@@ -2477,7 +2625,22 @@ function KeysPanel({
   const teamQ = useQuery({
     queryKey: ["team", orgId, project.repo],
     queryFn: ({ signal }) =>
-      api<TeamRoster>(`${basePath}/team`, "GET", undefined, signal),
+      api<TeamRoster>(
+        `orgs/${orgId}/team?repo=${encodeURIComponent(project.repo)}`,
+        "GET",
+        undefined,
+        signal,
+      ),
+  });
+
+  const issueMcpToken = useMutation({
+    mutationFn: () => api<McpTokenResponse>("me/mcp-token", "POST", {}),
+    onSuccess: (res) => {
+      setPanelErr("");
+      setMcpConfig(res);
+      setCopiedSnippet("");
+    },
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
   });
 
   const saveBinding = useMutation({
@@ -2844,6 +3007,107 @@ function KeysPanel({
         <h2>{w.serverAddressHeading}</h2>
         <p>{w.serverAddressHint}</p>
         <Endpoint />
+
+        <div className="acs-mcp-connect-box">
+          <p className="acs-muted-note">{w.mcpConnectHint}</p>
+          <div className="row actions">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={issueMcpToken.isPending}
+              onClick={() => issueMcpToken.mutate()}
+            >
+              {issueMcpToken.isPending ? w.mcpConnectingBtn : w.mcpConnectBtn}
+            </Button>
+          </div>
+          {mcpConfig &&
+            (() => {
+              const jsonSnippet = JSON.stringify(
+                {
+                  mcpServers: {
+                    acs: {
+                      command: "acs-mcp-bridge",
+                      args: [],
+                      env: {
+                        ACS_MCP_URL: mcpConfig.mcp_url,
+                        ACS_MCP_TOKEN: mcpConfig.token,
+                      },
+                    },
+                  },
+                },
+                null,
+                2,
+              );
+              const codexSnippet = [
+                "[mcp_servers.acs]",
+                'command = "acs-mcp-bridge"',
+                "args = []",
+                `env = { ACS_MCP_URL = "${mcpConfig.mcp_url}", ACS_MCP_TOKEN = "${mcpConfig.token}" }`,
+              ].join("\n");
+              return (
+                <div className="acs-mcp-snippets">
+                  <div>
+                    <small>{w.mcpTokenLabel}</small>
+                    <div className="endpoint">
+                      <code>{mcpConfig.token}</code>
+                      <button
+                        type="button"
+                        aria-label={w.copyText}
+                        onClick={async () => {
+                          await navigator.clipboard?.writeText(mcpConfig.token);
+                          setCopiedSnippet("token");
+                        }}
+                      >
+                        {copiedSnippet === "token" ? <Check /> : <Copy />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <small>{w.mcpAntigravityLabel}</small>
+                    <div className="acs-code-card">
+                      <pre>{jsonSnippet}</pre>
+                      <button
+                        type="button"
+                        className="acs-mini-btn"
+                        onClick={async () => {
+                          await navigator.clipboard?.writeText(jsonSnippet);
+                          setCopiedSnippet("json");
+                        }}
+                      >
+                        {copiedSnippet === "json" ? (
+                          <Check />
+                        ) : (
+                          <Copy />
+                        )}
+                        {copiedSnippet === "json" ? w.copiedText : w.copyText}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <small>{w.mcpCodexLabel}</small>
+                    <div className="acs-code-card">
+                      <pre>{codexSnippet}</pre>
+                      <button
+                        type="button"
+                        className="acs-mini-btn"
+                        onClick={async () => {
+                          await navigator.clipboard?.writeText(codexSnippet);
+                          setCopiedSnippet("codex");
+                        }}
+                      >
+                        {copiedSnippet === "codex" ? (
+                          <Check />
+                        ) : (
+                          <Copy />
+                        )}
+                        {copiedSnippet === "codex" ? w.copiedText : w.copyText}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+        </div>
       </section>
     </>
   );

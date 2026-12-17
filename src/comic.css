@@ -1010,6 +1010,57 @@ summary {
   gap: 14px;
   margin-bottom: 14px;
 }
+.acs-section-head sakuga-button,
+.acs-section-head .acs-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.acs-gov-card {
+  margin: 0 0 18px;
+  padding: 16px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #fafafa;
+  box-shadow: 3px 3px 0 var(--line);
+}
+.acs-gov-card .acs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.acs-gov-card .acs-pill svg {
+  width: 13px;
+  height: 13px;
+}
+.acs-mcp-connect-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.acs-mcp-snippets {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.acs-code-card {
+  position: relative;
+  margin-top: 4px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+  overflow-x: auto;
+}
+.acs-code-card pre {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.acs-code-card .acs-mini-btn {
+  margin-top: 8px;
+}
 .acs-section-head h2 {
   margin: 0 0 4px;
 }
