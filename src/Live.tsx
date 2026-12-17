@@ -14,6 +14,7 @@ import {
   Copy,
   ExternalLink,
   Github,
+  GripVertical,
   KeyRound,
   LockKeyhole,
   LogOut,
@@ -80,11 +81,39 @@ type ProjectItem = {
   permissions: Permissions;
 };
 
+type LeasePolicy = {
+  actions: string[];
+  collections: string[];
+  ttl_seconds: number;
+};
+
+type ScopeGroup = {
+  group_id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  base_role: "collaborator" | "reviewer" | "admin";
+  dev_ledger_and_test_data: boolean;
+  live_app_data: boolean;
+  publisher: boolean;
+  working_key_lease: boolean;
+  lease_policy: LeasePolicy;
+};
+
 type TeamMember = {
   handle: string;
   email?: string | null;
   base_role: RoleName;
-  projects: Record<string, { role: RoleName; permissions: Permissions }>;
+  projects: Record<
+    string,
+    {
+      role: RoleName;
+      group_id?: string | null;
+      group_name?: string | null;
+      lease_policy?: LeasePolicy;
+      permissions: Permissions;
+    }
+  >;
 };
 
 type PendingInvite = {
@@ -92,6 +121,9 @@ type PendingInvite = {
   target_value: string;
   repos: string[];
   base_role: RoleName;
+  group_id?: string | null;
+  group_name?: string | null;
+  lease_policy?: LeasePolicy;
   dev_ledger_and_test_data: boolean;
   live_app_data: boolean;
   publisher: boolean;
@@ -100,6 +132,7 @@ type PendingInvite = {
 
 type TeamRoster = {
   org_id: string;
+  groups: ScopeGroup[];
   members: TeamMember[];
   pending_invites: PendingInvite[];
 };
@@ -376,6 +409,7 @@ function Desk({
 
   const projects = projectsQuery.data?.projects ?? [];
   const [selectedRepo, setSelectedRepo] = useState("");
+  const [tab, setTab] = useState("team");
   const project =
     projects.find((p) => p.repo === selectedRepo) ?? projects[0] ?? null;
 
@@ -495,7 +529,12 @@ function Desk({
           <p role="status">{w.checking}</p>
         </article>
       ) : (
-        <Tabs key={`${effectiveOrgId}:${project.repo}`} defaultValue="team" className="layout">
+        <Tabs
+          key={`${effectiveOrgId}:${project.repo}`}
+          value={tab}
+          onValueChange={setTab}
+          className="layout"
+        >
           <aside>
             <div className="acs-side-head">
               <label htmlFor="org">
@@ -527,6 +566,7 @@ function Desk({
               onChange={(e) => {
                 setOrgId(e.target.value);
                 setSelectedRepo("");
+                setTab("team");
               }}
             >
               {orgs.map((o) => (
@@ -554,7 +594,10 @@ function Desk({
             <select
               id="repo"
               value={project.repo}
-              onChange={(e) => setSelectedRepo(e.target.value)}
+              onChange={(e) => {
+                setSelectedRepo(e.target.value);
+                setTab("team");
+              }}
             >
               {projects.map((x) => (
                 <option key={x.repo} value={x.repo}>
@@ -603,7 +646,11 @@ function Desk({
             </TabsContent>
             <TabsContent value="keys">
               <h1>{w.tabKeys}</h1>
-              <KeysPanel orgId={effectiveOrgId} project={project} />
+              <KeysPanel
+                orgId={effectiveOrgId}
+                project={project}
+                onSwitchToTeam={() => setTab("team")}
+              />
             </TabsContent>
           </article>
         </Tabs>
@@ -1298,6 +1345,13 @@ function AddProjectForm({
   );
 }
 
+function formatTtlLabel(sec: number): string {
+  if (sec <= 900) return w.ttl15m;
+  if (sec <= 3600) return w.ttl1h;
+  if (sec <= 14400) return w.ttl4h;
+  return w.ttl24h;
+}
+
 function TeamPanel({
   orgId,
   project,
@@ -1308,11 +1362,45 @@ function TeamPanel({
   viewerRole: RoleName;
 }) {
   const [target, setTarget] = useState("");
+  const [inviteGroupId, setInviteGroupId] = useState("");
   const [inviteRole, setInviteRole] = useState<"collaborator" | "reviewer" | "admin">("collaborator");
   const [invDev, setInvDev] = useState(true);
   const [invLease, setInvLease] = useState(true);
   const [invLive, setInvLive] = useState(false);
   const [invPub, setInvPub] = useState(false);
+  const [invCols, setInvCols] = useState("dev_memory, test_*");
+  const [invRead, setInvRead] = useState(true);
+  const [invWrite, setInvWrite] = useState(true);
+  const [invEdit, setInvEdit] = useState(true);
+  const [invDelete, setInvDelete] = useState(false);
+  const [invTtl, setInvTtl] = useState(3600);
+
+  const [groupFormOpen, setGroupFormOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [grpName, setGrpName] = useState("");
+  const [grpRole, setGrpRole] = useState<"collaborator" | "reviewer" | "admin">("collaborator");
+  const [grpDev, setGrpDev] = useState(true);
+  const [grpLease, setGrpLease] = useState(true);
+  const [grpLive, setGrpLive] = useState(false);
+  const [grpPub, setGrpPub] = useState(false);
+  const [grpCols, setGrpCols] = useState("dev_memory, test_*");
+  const [grpRead, setGrpRead] = useState(true);
+  const [grpWrite, setGrpWrite] = useState(true);
+  const [grpEdit, setGrpEdit] = useState(true);
+  const [grpDelete, setGrpDelete] = useState(false);
+  const [grpTtl, setGrpTtl] = useState(3600);
+
+  const [draggingHandle, setDraggingHandle] = useState<string | null>(null);
+  const [dropTargetGroupId, setDropTargetGroupId] = useState<string | null>(null);
+
+  const [editingMemberHandle, setEditingMemberHandle] = useState<string | null>(null);
+  const [mCols, setMCols] = useState("*");
+  const [mRead, setMRead] = useState(true);
+  const [mWrite, setMWrite] = useState(true);
+  const [mEdit, setMEdit] = useState(true);
+  const [mDelete, setMDelete] = useState(false);
+  const [mTtl, setMTtl] = useState(3600);
+
   const [panelErr, setPanelErr] = useState("");
 
   const canManage = viewerRole === "owner" || viewerRole === "admin";
@@ -1335,13 +1423,45 @@ function TeamPanel({
       patch,
     }: {
       handle: string;
-      patch: Record<string, boolean>;
+      patch: Record<string, unknown>;
     }) =>
       api(
         `orgs/${orgId}/projects/${project.repo}/permissions/${handle}`,
         "PATCH",
         patch,
       ),
+    onSuccess: () => {
+      setPanelErr("");
+      setEditingMemberHandle(null);
+    },
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: ["projects", orgId] });
+      void client.invalidateQueries({ queryKey: ["bindings", orgId, project.repo] });
+    },
+  });
+
+  const saveGroup = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      editingGroupId
+        ? api(`orgs/${orgId}/groups/${editingGroupId}`, "PATCH", payload)
+        : api(`orgs/${orgId}/groups`, "POST", payload),
+    onSuccess: () => {
+      setPanelErr("");
+      setGroupFormOpen(false);
+      setEditingGroupId(null);
+    },
+    onError: (err: Error) => setPanelErr(err.message || w.unsaved),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: ["projects", orgId] });
+    },
+  });
+
+  const deleteGroup = useMutation({
+    mutationFn: (groupId: string) =>
+      api(`orgs/${orgId}/groups/${groupId}`, "DELETE"),
     onSuccess: () => setPanelErr(""),
     onError: (err: Error) => setPanelErr(err.message || w.unsaved),
     onSettled: () => {
@@ -1351,16 +1471,8 @@ function TeamPanel({
   });
 
   const sendInvite = useMutation({
-    mutationFn: () =>
-      api(`orgs/${orgId}/invites`, "POST", {
-        github_handle_or_email: target.trim(),
-        repos: [project.repo],
-        base_role: inviteRole,
-        dev_ledger_and_test_data: invDev,
-        working_key_lease: invLease,
-        live_app_data: isOwner ? invLive : false,
-        publisher: inviteRole === "reviewer" ? false : invPub,
-      }),
+    mutationFn: (payload: Record<string, unknown>) =>
+      api(`orgs/${orgId}/invites`, "POST", payload),
     onSuccess: () => {
       setPanelErr("");
       setTarget("");
@@ -1386,91 +1498,746 @@ function TeamPanel({
       />
     );
 
+  const groups = q.data.groups ?? [];
+
+  function openNewGroupForm() {
+    setEditingGroupId(null);
+    setGrpName("");
+    setGrpRole("collaborator");
+    setGrpDev(true);
+    setGrpLease(true);
+    setGrpLive(false);
+    setGrpPub(false);
+    setGrpCols("dev_memory, test_*");
+    setGrpRead(true);
+    setGrpWrite(true);
+    setGrpEdit(true);
+    setGrpDelete(false);
+    setGrpTtl(3600);
+    setPanelErr("");
+    setGroupFormOpen(true);
+  }
+
+  function openEditGroupForm(g: ScopeGroup) {
+    setEditingGroupId(g.group_id);
+    setGrpName(g.name);
+    setGrpRole(g.base_role);
+    setGrpDev(g.dev_ledger_and_test_data);
+    setGrpLease(g.working_key_lease);
+    setGrpLive(g.live_app_data);
+    setGrpPub(g.publisher);
+    setGrpCols((g.lease_policy.collections ?? ["*"]).join(", "));
+    const acts = new Set(g.lease_policy.actions ?? ["read"]);
+    setGrpRead(acts.has("read"));
+    setGrpWrite(acts.has("write"));
+    setGrpEdit(acts.has("edit"));
+    setGrpDelete(acts.has("delete"));
+    setGrpTtl(g.lease_policy.ttl_seconds || 3600);
+    setPanelErr("");
+    setGroupFormOpen(true);
+  }
+
+  function submitGroupForm() {
+    if (saveGroup.isPending) return;
+    if (!grpName.trim()) {
+      setPanelErr(w.groupNameEmptyError);
+      return;
+    }
+    const cols = splitCollections(grpCols);
+    if (!cols.length) {
+      setPanelErr(w.leaseCollectionsEmptyError);
+      return;
+    }
+    const actions: string[] = [];
+    if (grpRole === "reviewer") {
+      actions.push("read");
+    } else {
+      if (grpRead) actions.push("read");
+      if (grpWrite) actions.push("write");
+      if (grpEdit) actions.push("edit");
+      if (grpDelete) actions.push("delete");
+    }
+    if (!actions.length) {
+      setPanelErr(w.leaseScopeEmptyError);
+      return;
+    }
+    setPanelErr("");
+    saveGroup.mutate({
+      name: grpName.trim(),
+      base_role: grpRole,
+      dev_ledger_and_test_data: grpDev,
+      working_key_lease: grpLease,
+      live_app_data: isOwner && grpRole !== "reviewer" ? grpLive : false,
+      publisher: grpRole === "reviewer" ? false : grpPub,
+      lease_collections: cols,
+      lease_actions: actions,
+      lease_ttl_seconds: grpTtl,
+    });
+  }
+
+  function submitMemberLease(m: TeamMember, effectiveRole: RoleName) {
+    if (togglePerm.isPending) return;
+    const cols = splitCollections(mCols);
+    if (!cols.length) {
+      setPanelErr(w.leaseCollectionsEmptyError);
+      return;
+    }
+    const actions: string[] = [];
+    if (effectiveRole === "reviewer") {
+      actions.push("read");
+    } else {
+      if (mRead) actions.push("read");
+      if (mWrite) actions.push("write");
+      if (mEdit) actions.push("edit");
+      if (mDelete) actions.push("delete");
+    }
+    if (!actions.length) {
+      setPanelErr(w.leaseScopeEmptyError);
+      return;
+    }
+    setPanelErr("");
+    togglePerm.mutate({
+      handle: m.handle,
+      patch: {
+        group_id: "",
+        lease_collections: cols,
+        lease_actions: actions,
+        lease_ttl_seconds: mTtl,
+      },
+    });
+  }
+
   function submitInvite() {
     if (sendInvite.isPending) return;
     if (!target.trim()) {
       setPanelErr(w.inviteEmptyError);
       return;
     }
+    if (inviteGroupId) {
+      setPanelErr("");
+      sendInvite.mutate({
+        github_handle_or_email: target.trim(),
+        repos: [project.repo],
+        group_id: inviteGroupId,
+      });
+      return;
+    }
+    const cols = splitCollections(invCols);
+    if (!cols.length) {
+      setPanelErr(w.leaseCollectionsEmptyError);
+      return;
+    }
+    const actions: string[] = [];
+    if (inviteRole === "reviewer") {
+      actions.push("read");
+    } else {
+      if (invRead) actions.push("read");
+      if (invWrite) actions.push("write");
+      if (invEdit) actions.push("edit");
+      if (invDelete) actions.push("delete");
+    }
+    if (!actions.length) {
+      setPanelErr(w.leaseScopeEmptyError);
+      return;
+    }
     setPanelErr("");
-    sendInvite.mutate();
+    sendInvite.mutate({
+      github_handle_or_email: target.trim(),
+      repos: [project.repo],
+      base_role: inviteRole,
+      dev_ledger_and_test_data: invDev,
+      working_key_lease: invLease,
+      live_app_data: isOwner && inviteRole !== "reviewer" ? invLive : false,
+      publisher: inviteRole === "reviewer" ? false : invPub,
+      lease_collections: cols,
+      lease_actions: actions,
+      lease_ttl_seconds: invTtl,
+    });
+  }
+
+  function assignMemberGroup(handle: string, targetGroupId: string) {
+    if (!canManage || togglePerm.isPending) return;
+    setDraggingHandle(null);
+    setDropTargetGroupId(null);
+    togglePerm.mutate({
+      handle,
+      patch: { group_id: targetGroupId },
+    });
+  }
+
+  const nonOwnerMembers = q.data.members.filter((m) => {
+    const proj = m.projects[project.repo];
+    return proj && proj.role !== "owner";
+  });
+
+  function renderDraggableChip(m: TeamMember, currentGroupId: string) {
+    const canDrag = canManage && !togglePerm.isPending;
+    return (
+      <div
+        key={m.handle}
+        className="acs-drag-chip"
+        draggable={canDrag}
+        onDragStart={(e) => {
+          if (!canDrag) return;
+          setDraggingHandle(m.handle);
+          e.dataTransfer.setData("text/plain", m.handle);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onDragEnd={() => {
+          setDraggingHandle(null);
+          setDropTargetGroupId(null);
+        }}
+      >
+        <span className="acs-chip-handle">
+          <GripVertical aria-hidden="true" />@{m.handle}
+        </span>
+        {canManage && (
+          <select
+            aria-label={`${m.handle} ${w.moveGroupLabel}`}
+            value={currentGroupId}
+            disabled={togglePerm.isPending}
+            onChange={(e) => assignMemberGroup(m.handle, e.target.value)}
+          >
+            <option value="">{w.customGroupLabel}</option>
+            {groups.map((g) => (
+              <option key={g.group_id} value={g.group_id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    );
   }
 
   return (
     <>
       <p>{w.managed}</p>
       <ErrorBanner message={panelErr} onDismiss={() => setPanelErr("")} />
-      <div className="person acs-team-grid">
-        <strong>GitHub</strong>
-        <small>{w.colDev}</small>
-        <small>{w.colLease}</small>
-        <small>{w.colLive}</small>
-        <small>{w.colPub}</small>
-      </div>
-      {q.data.members.map((m) => {
-        const proj = m.projects[project.repo];
-        if (!proj) return null;
-        const memberIsOwner = proj.role === "owner";
-        const memberIsReviewer = proj.role === "reviewer";
-        const perms = proj.permissions;
-        const rowLocked = !canManage || memberIsOwner || togglePerm.isPending;
-        return (
-          <div className="person acs-team-grid" key={m.handle}>
-            <strong>
-              @{m.handle}
-              <small>{ROLE_LABEL[proj.role]}</small>
-            </strong>
-            <Toggle
-              key={`dev-${m.handle}-${perms.dev_ledger_and_test_data}-${q.dataUpdatedAt}`}
-              name={`${m.handle} ${w.colDev}`}
-              value={perms.dev_ledger_and_test_data}
-              disabled={rowLocked}
-              change={(v) =>
-                togglePerm.mutate({
-                  handle: m.handle,
-                  patch: { dev_ledger_and_test_data: v },
-                })
-              }
-            />
-            <Toggle
-              key={`lease-${m.handle}-${perms.working_key_lease}-${q.dataUpdatedAt}`}
-              name={`${m.handle} ${w.colLease}`}
-              value={perms.working_key_lease}
-              disabled={rowLocked}
-              change={(v) =>
-                togglePerm.mutate({
-                  handle: m.handle,
-                  patch: { working_key_lease: v },
-                })
-              }
-            />
-            <Toggle
-              key={`live-${m.handle}-${perms.live_app_data}-${q.dataUpdatedAt}`}
-              name={`${m.handle} ${w.colLive}`}
-              value={perms.live_app_data}
-              disabled={!isOwner || memberIsOwner || memberIsReviewer || togglePerm.isPending}
-              change={(v) =>
-                togglePerm.mutate({
-                  handle: m.handle,
-                  patch: { live_app_data: v },
-                })
-              }
-            />
-            <Toggle
-              key={`pub-${m.handle}-${perms.publisher}-${q.dataUpdatedAt}`}
-              name={`${m.handle} ${w.colPub}`}
-              value={perms.publisher}
-              disabled={rowLocked || memberIsReviewer}
-              change={(v) =>
-                togglePerm.mutate({
-                  handle: m.handle,
-                  patch: { publisher: v },
-                })
-              }
-            />
+
+      <section className="acs-groups-section">
+        <div className="acs-section-head">
+          <div>
+            <h2>{w.groupsHeading}</h2>
+            <p>{w.groupsIntro}</p>
           </div>
-        );
-      })}
+          {canManage && (
+            <sakuga-button
+              disabled={saveGroup.isPending}
+              onClick={openNewGroupForm}
+            >
+              <Plus /> {w.newGroupBtn}
+            </sakuga-button>
+          )}
+        </div>
+
+        {groupFormOpen && canManage && (
+          <div className="acs-group-editor">
+            <h3>{editingGroupId ? w.editGroupHeading : w.createGroupHeading}</h3>
+            <form
+              className="acs-form"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitGroupForm();
+              }}
+            >
+              <label htmlFor="grp-name">{w.groupNameLabel}</label>
+              <input
+                id="grp-name"
+                placeholder={w.groupNamePlaceholder}
+                value={grpName}
+                onChange={(e) => setGrpName(e.target.value)}
+              />
+
+              <label htmlFor="grp-role">{w.groupRoleLabel}</label>
+              <select
+                id="grp-role"
+                value={grpRole}
+                onChange={(e) =>
+                  setGrpRole(
+                    e.target.value as "collaborator" | "reviewer" | "admin",
+                  )
+                }
+              >
+                <option value="collaborator">{w.roleCollab}</option>
+                <option value="reviewer">{w.roleReviewer}</option>
+                <option value="admin">{w.roleAdmin}</option>
+              </select>
+
+              <small>{w.groupSwitchesLabel}</small>
+              <div className="row acs-invite-toggles">
+                <Toggle
+                  checkbox
+                  name={w.colDev}
+                  value={grpDev}
+                  change={setGrpDev}
+                />
+                <Toggle
+                  checkbox
+                  name={w.colLease}
+                  value={grpLease}
+                  change={setGrpLease}
+                />
+                {isOwner && grpRole !== "reviewer" && (
+                  <Toggle
+                    checkbox
+                    name={w.colLive}
+                    value={grpLive}
+                    change={setGrpLive}
+                  />
+                )}
+                {grpRole !== "reviewer" && (
+                  <Toggle
+                    checkbox
+                    name={w.colPub}
+                    value={grpPub}
+                    change={setGrpPub}
+                  />
+                )}
+              </div>
+
+              <label htmlFor="grp-collections">{w.leaseCollectionsLabel}</label>
+              <input
+                id="grp-collections"
+                placeholder={w.leaseCollectionsPlaceholder}
+                value={grpCols}
+                onChange={(e) => setGrpCols(e.target.value)}
+              />
+
+              <small>{w.leaseScopesLabel}</small>
+              {grpRole === "reviewer" ? (
+                <p className="acs-muted-note">{w.reviewerReadOnlyNote}</p>
+              ) : (
+                <div className="row acs-invite-toggles">
+                  <Toggle
+                    checkbox
+                    name={w.scopeRead}
+                    value={grpRead}
+                    change={setGrpRead}
+                  />
+                  <Toggle
+                    checkbox
+                    name={w.scopeWrite}
+                    value={grpWrite}
+                    change={setGrpWrite}
+                  />
+                  <Toggle
+                    checkbox
+                    name={w.scopeEdit}
+                    value={grpEdit}
+                    change={setGrpEdit}
+                  />
+                  <Toggle
+                    checkbox
+                    name={w.scopeDelete}
+                    value={grpDelete}
+                    change={setGrpDelete}
+                  />
+                </div>
+              )}
+
+              <label htmlFor="grp-ttl">{w.leaseDurationLabel}</label>
+              <select
+                id="grp-ttl"
+                value={grpTtl}
+                onChange={(e) => setGrpTtl(Number(e.target.value))}
+              >
+                <option value={900}>{w.ttl15m}</option>
+                <option value={3600}>{w.ttl1h}</option>
+                <option value={14400}>{w.ttl4h}</option>
+                <option value={86400}>{w.ttl24h}</option>
+              </select>
+
+              <div className="row actions">
+                <sakuga-button
+                  disabled={saveGroup.isPending}
+                  onClick={submitGroupForm}
+                >
+                  {saveGroup.isPending ? w.savingBtn : w.groupSaveBtn}
+                </sakuga-button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saveGroup.isPending}
+                  onClick={() => {
+                    setGroupFormOpen(false);
+                    setEditingGroupId(null);
+                  }}
+                >
+                  {w.cancelBtn}
+                </Button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        <div className="acs-groups-grid">
+          {groups.map((g) => {
+            const membersInGroup = nonOwnerMembers.filter(
+              (m) => m.projects[project.repo]?.group_id === g.group_id,
+            );
+            const dropActive = dropTargetGroupId === g.group_id;
+            const groupLocked =
+              !canManage || (g.live_app_data && !isOwner) || deleteGroup.isPending;
+            return (
+              <div
+                key={g.group_id}
+                className={
+                  dropActive ? "acs-group-card drop-active" : "acs-group-card"
+                }
+                onDragOver={(e) => {
+                  if (!canManage) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dropTargetGroupId !== g.group_id) {
+                    setDropTargetGroupId(g.group_id);
+                  }
+                }}
+                onDragLeave={() => {
+                  if (dropTargetGroupId === g.group_id) {
+                    setDropTargetGroupId(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  if (!canManage) return;
+                  e.preventDefault();
+                  const h =
+                    e.dataTransfer.getData("text/plain") || draggingHandle;
+                  if (h) assignMemberGroup(h, g.group_id);
+                }}
+              >
+                <div className="acs-group-head">
+                  <div>
+                    <strong>{g.name}</strong>
+                    <small>
+                      {ROLE_LABEL[g.base_role]} ·{" "}
+                      {formatTtlLabel(g.lease_policy.ttl_seconds)}
+                    </small>
+                  </div>
+                  {canManage && (
+                    <div className="acs-side-actions">
+                      <button
+                        type="button"
+                        className="acs-mini-btn"
+                        disabled={groupLocked}
+                        onClick={() => openEditGroupForm(g)}
+                      >
+                        <Pencil /> {w.groupEditBtn}
+                      </button>
+                      <button
+                        type="button"
+                        className="acs-mini-btn"
+                        disabled={groupLocked}
+                        onClick={() => deleteGroup.mutate(g.group_id)}
+                      >
+                        <Trash2 /> {w.groupDeleteBtn}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="row acs-pills">
+                  {(g.lease_policy.collections ?? ["*"]).map((c) => (
+                    <span className="acs-pill ok" key={c}>
+                      {w.collectionsLabel}: {c}
+                    </span>
+                  ))}
+                  {g.lease_policy.actions.map((a) => (
+                    <span className="acs-pill" key={a}>
+                      {a}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="acs-drop-zone">
+                  {membersInGroup.length === 0 ? (
+                    <small className="acs-drop-hint">{w.emptyGroupDrop}</small>
+                  ) : (
+                    membersInGroup.map((m) =>
+                      renderDraggableChip(m, g.group_id),
+                    )
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          <div
+            className={
+              dropTargetGroupId === "__custom__"
+                ? "acs-group-card custom drop-active"
+                : "acs-group-card custom"
+            }
+            onDragOver={(e) => {
+              if (!canManage) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (dropTargetGroupId !== "__custom__") {
+                setDropTargetGroupId("__custom__");
+              }
+            }}
+            onDragLeave={() => {
+              if (dropTargetGroupId === "__custom__") {
+                setDropTargetGroupId(null);
+              }
+            }}
+            onDrop={(e) => {
+              if (!canManage) return;
+              e.preventDefault();
+              const h = e.dataTransfer.getData("text/plain") || draggingHandle;
+              if (h) assignMemberGroup(h, "");
+            }}
+          >
+            <div className="acs-group-head">
+              <div>
+                <strong>{w.customGroupLabel}</strong>
+                <small>{w.customGroupHint}</small>
+              </div>
+            </div>
+            <div className="acs-drop-zone">
+              {nonOwnerMembers.filter(
+                (m) => !m.projects[project.repo]?.group_id,
+              ).length === 0 ? (
+                <small className="acs-drop-hint">{w.emptyGroupDrop}</small>
+              ) : (
+                nonOwnerMembers
+                  .filter((m) => !m.projects[project.repo]?.group_id)
+                  .map((m) => renderDraggableChip(m, ""))
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="acs-key-section">
+        <h2>{w.teammatesHeading}</h2>
+        <div className="person acs-team-grid">
+          <strong>GitHub</strong>
+          <small>{w.colDev}</small>
+          <small>{w.colLease}</small>
+          <small>{w.colLive}</small>
+          <small>{w.colPub}</small>
+        </div>
+        {q.data.members.map((m) => {
+          const proj = m.projects[project.repo];
+          if (!proj) return null;
+          const memberIsOwner = proj.role === "owner";
+          const memberIsReviewer = proj.role === "reviewer";
+          const perms = proj.permissions;
+          const policy = proj.lease_policy ?? {
+            actions: ["read", "write", "edit"],
+            collections: ["*"],
+            ttl_seconds: 3600,
+          };
+          const rowLocked = !canManage || memberIsOwner || togglePerm.isPending;
+          const isEditingThis = editingMemberHandle === m.handle;
+
+          return (
+            <div className="acs-member-block" key={m.handle}>
+              <div className="person acs-team-grid">
+                <strong>
+                  @{m.handle}
+                  <small>
+                    {ROLE_LABEL[proj.role]}
+                    {proj.group_name ? ` · ${proj.group_name}` : ""}
+                  </small>
+                </strong>
+                <Toggle
+                  key={`dev-${m.handle}-${perms.dev_ledger_and_test_data}-${q.dataUpdatedAt}`}
+                  name={`${m.handle} ${w.colDev}`}
+                  value={perms.dev_ledger_and_test_data}
+                  disabled={rowLocked}
+                  change={(v) =>
+                    togglePerm.mutate({
+                      handle: m.handle,
+                      patch: { dev_ledger_and_test_data: v },
+                    })
+                  }
+                />
+                <Toggle
+                  key={`lease-${m.handle}-${perms.working_key_lease}-${q.dataUpdatedAt}`}
+                  name={`${m.handle} ${w.colLease}`}
+                  value={perms.working_key_lease}
+                  disabled={rowLocked}
+                  change={(v) =>
+                    togglePerm.mutate({
+                      handle: m.handle,
+                      patch: { working_key_lease: v },
+                    })
+                  }
+                />
+                <Toggle
+                  key={`live-${m.handle}-${perms.live_app_data}-${q.dataUpdatedAt}`}
+                  name={`${m.handle} ${w.colLive}`}
+                  value={perms.live_app_data}
+                  disabled={
+                    !isOwner ||
+                    memberIsOwner ||
+                    memberIsReviewer ||
+                    togglePerm.isPending
+                  }
+                  change={(v) =>
+                    togglePerm.mutate({
+                      handle: m.handle,
+                      patch: { live_app_data: v },
+                    })
+                  }
+                />
+                <Toggle
+                  key={`pub-${m.handle}-${perms.publisher}-${q.dataUpdatedAt}`}
+                  name={`${m.handle} ${w.colPub}`}
+                  value={perms.publisher}
+                  disabled={rowLocked || memberIsReviewer}
+                  change={(v) =>
+                    togglePerm.mutate({
+                      handle: m.handle,
+                      patch: { publisher: v },
+                    })
+                  }
+                />
+              </div>
+
+              <div className="acs-member-lease-bar">
+                {memberIsOwner ? (
+                  <span className="acs-pill ok">{w.ownerFullBadge}</span>
+                ) : (
+                  <>
+                    <div className="row acs-pills">
+                      {(policy.collections ?? ["*"]).map((c) => (
+                        <span className="acs-pill ok" key={c}>
+                          {w.collectionsLabel}: {c}
+                        </span>
+                      ))}
+                      {policy.actions.map((a) => (
+                        <span className="acs-pill" key={a}>
+                          {a}
+                        </span>
+                      ))}
+                      <span className="acs-pill">
+                        {formatTtlLabel(policy.ttl_seconds)}
+                      </span>
+                    </div>
+                    {canManage && (
+                      <div className="acs-side-actions">
+                        <select
+                          aria-label={`${m.handle} ${w.moveGroupLabel}`}
+                          value={proj.group_id ?? ""}
+                          disabled={togglePerm.isPending}
+                          onChange={(e) =>
+                            assignMemberGroup(m.handle, e.target.value)
+                          }
+                        >
+                          <option value="">{w.customGroupLabel}</option>
+                          {groups.map((g) => (
+                            <option key={g.group_id} value={g.group_id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="acs-mini-btn"
+                          onClick={() => {
+                            if (isEditingThis) {
+                              setEditingMemberHandle(null);
+                              return;
+                            }
+                            setEditingMemberHandle(m.handle);
+                            setMCols((policy.collections ?? ["*"]).join(", "));
+                            const acts = new Set(policy.actions);
+                            setMRead(acts.has("read"));
+                            setMWrite(acts.has("write"));
+                            setMEdit(acts.has("edit"));
+                            setMDelete(acts.has("delete"));
+                            setMTtl(policy.ttl_seconds || 3600);
+                          }}
+                        >
+                          <KeyRound /> {w.editLeaseBtn}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {isEditingThis && !memberIsOwner && canManage && (
+                <div className="acs-member-lease-editor">
+                  <div className="acs-form">
+                    <label htmlFor={`m-cols-${m.handle}`}>
+                      {w.leaseCollectionsLabel}
+                    </label>
+                    <input
+                      id={`m-cols-${m.handle}`}
+                      value={mCols}
+                      onChange={(e) => setMCols(e.target.value)}
+                    />
+                    <small>{w.leaseScopesLabel}</small>
+                    {memberIsReviewer ? (
+                      <p className="acs-muted-note">{w.reviewerReadOnlyNote}</p>
+                    ) : (
+                      <div className="row acs-invite-toggles">
+                        <Toggle
+                          checkbox
+                          name={w.scopeRead}
+                          value={mRead}
+                          change={setMRead}
+                        />
+                        <Toggle
+                          checkbox
+                          name={w.scopeWrite}
+                          value={mWrite}
+                          change={setMWrite}
+                        />
+                        <Toggle
+                          checkbox
+                          name={w.scopeEdit}
+                          value={mEdit}
+                          change={setMEdit}
+                        />
+                        <Toggle
+                          checkbox
+                          name={w.scopeDelete}
+                          value={mDelete}
+                          change={setMDelete}
+                        />
+                      </div>
+                    )}
+                    <label htmlFor={`m-ttl-${m.handle}`}>
+                      {w.leaseDurationLabel}
+                    </label>
+                    <select
+                      id={`m-ttl-${m.handle}`}
+                      value={mTtl}
+                      onChange={(e) => setMTtl(Number(e.target.value))}
+                    >
+                      <option value={900}>{w.ttl15m}</option>
+                      <option value={3600}>{w.ttl1h}</option>
+                      <option value={14400}>{w.ttl4h}</option>
+                      <option value={86400}>{w.ttl24h}</option>
+                    </select>
+                  </div>
+                  <div className="row actions">
+                    <sakuga-button
+                      disabled={togglePerm.isPending}
+                      onClick={() => submitMemberLease(m, proj.role)}
+                    >
+                      {togglePerm.isPending ? w.savingBtn : w.saveLeaseBtn}
+                    </sakuga-button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setEditingMemberHandle(null)}
+                    >
+                      {w.cancelBtn}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </section>
 
       <p className="acs-owner-note">
         <LockKeyhole /> {w.ownerBoundary}
@@ -1493,49 +2260,120 @@ function TeamPanel({
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             />
+            <label htmlFor="invite-group">{w.inviteScopeModeLabel}</label>
             <select
-              aria-label={w.inviteRoleLabel}
-              value={inviteRole}
-              onChange={(e) =>
-                setInviteRole(
-                  e.target.value as "collaborator" | "reviewer" | "admin",
-                )
-              }
+              id="invite-group"
+              value={inviteGroupId}
+              onChange={(e) => setInviteGroupId(e.target.value)}
             >
-              <option value="collaborator">{w.roleCollab}</option>
-              <option value="reviewer">{w.roleReviewer}</option>
-              <option value="admin">{w.roleAdmin}</option>
+              <option value="">{w.customScopeOption}</option>
+              {groups.map((g) => (
+                <option key={g.group_id} value={g.group_id}>
+                  {g.name} ({ROLE_LABEL[g.base_role]})
+                </option>
+              ))}
             </select>
-            <div className="row acs-invite-toggles">
-              <Toggle
-                checkbox
-                name={w.colDev}
-                value={invDev}
-                change={setInvDev}
-              />
-              <Toggle
-                checkbox
-                name={w.colLease}
-                value={invLease}
-                change={setInvLease}
-              />
-              {isOwner && inviteRole !== "reviewer" && (
-                <Toggle
-                  checkbox
-                  name={w.colLive}
-                  value={invLive}
-                  change={setInvLive}
+
+            {!inviteGroupId && (
+              <>
+                <select
+                  aria-label={w.inviteRoleLabel}
+                  value={inviteRole}
+                  onChange={(e) =>
+                    setInviteRole(
+                      e.target.value as "collaborator" | "reviewer" | "admin",
+                    )
+                  }
+                >
+                  <option value="collaborator">{w.roleCollab}</option>
+                  <option value="reviewer">{w.roleReviewer}</option>
+                  <option value="admin">{w.roleAdmin}</option>
+                </select>
+                <div className="row acs-invite-toggles">
+                  <Toggle
+                    checkbox
+                    name={w.colDev}
+                    value={invDev}
+                    change={setInvDev}
+                  />
+                  <Toggle
+                    checkbox
+                    name={w.colLease}
+                    value={invLease}
+                    change={setInvLease}
+                  />
+                  {isOwner && inviteRole !== "reviewer" && (
+                    <Toggle
+                      checkbox
+                      name={w.colLive}
+                      value={invLive}
+                      change={setInvLive}
+                    />
+                  )}
+                  {inviteRole !== "reviewer" && (
+                    <Toggle
+                      checkbox
+                      name={w.colPub}
+                      value={invPub}
+                      change={setInvPub}
+                    />
+                  )}
+                </div>
+
+                <label htmlFor="invite-cols">{w.leaseCollectionsLabel}</label>
+                <input
+                  id="invite-cols"
+                  placeholder={w.leaseCollectionsPlaceholder}
+                  value={invCols}
+                  onChange={(e) => setInvCols(e.target.value)}
                 />
-              )}
-              {inviteRole !== "reviewer" && (
-                <Toggle
-                  checkbox
-                  name={w.colPub}
-                  value={invPub}
-                  change={setInvPub}
-                />
-              )}
-            </div>
+
+                <small>{w.leaseScopesLabel}</small>
+                {inviteRole === "reviewer" ? (
+                  <p className="acs-muted-note">{w.reviewerReadOnlyNote}</p>
+                ) : (
+                  <div className="row acs-invite-toggles">
+                    <Toggle
+                      checkbox
+                      name={w.scopeRead}
+                      value={invRead}
+                      change={setInvRead}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeWrite}
+                      value={invWrite}
+                      change={setInvWrite}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeEdit}
+                      value={invEdit}
+                      change={setInvEdit}
+                    />
+                    <Toggle
+                      checkbox
+                      name={w.scopeDelete}
+                      value={invDelete}
+                      change={setInvDelete}
+                    />
+                  </div>
+                )}
+
+                <label htmlFor="invite-ttl">{w.leaseDurationLabel}</label>
+                <select
+                  id="invite-ttl"
+                  value={invTtl}
+                  onChange={(e) => setInvTtl(Number(e.target.value))}
+                >
+                  <option value={900}>{w.ttl15m}</option>
+                  <option value={3600}>{w.ttl1h}</option>
+                  <option value={14400}>{w.ttl4h}</option>
+                  <option value={86400}>{w.ttl24h}</option>
+                </select>
+              </>
+            )}
+
             <sakuga-button
               disabled={sendInvite.isPending}
               onClick={submitInvite}
@@ -1554,8 +2392,24 @@ function TeamPanel({
               <div>
                 <strong>{inv.target_value}</strong>
                 <small>
-                  {ROLE_LABEL[inv.base_role]} · {inv.repos.join(", ")}
+                  {ROLE_LABEL[inv.base_role]}
+                  {inv.group_name ? ` · ${inv.group_name}` : ""} ·{" "}
+                  {inv.repos.join(", ")}
                 </small>
+                {inv.lease_policy && (
+                  <div className="row acs-pills">
+                    {(inv.lease_policy.collections ?? ["*"]).map((c) => (
+                      <span className="acs-pill ok" key={c}>
+                        {w.collectionsLabel}: {c}
+                      </span>
+                    ))}
+                    {inv.lease_policy.actions.map((a) => (
+                      <span className="acs-pill" key={a}>
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               {canManage && (
                 <Button
@@ -1581,7 +2435,15 @@ function splitCollections(raw: string): string[] {
     .filter(Boolean);
 }
 
-function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) {
+function KeysPanel({
+  orgId,
+  project,
+  onSwitchToTeam,
+}: {
+  orgId: string;
+  project: ProjectItem;
+  onSwitchToTeam: () => void;
+}) {
   const [lane, setLane] = useState<"dev_test" | "prod">("dev_test");
   const [targetRef, setTargetRef] = useState("");
   const [upstreamUrl, setUpstreamUrl] = useState("");
@@ -1595,13 +2457,6 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
   const [allowDelete, setAllowDelete] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
 
-  const [leaseCollections, setLeaseCollections] = useState("dev_memory");
-  const [leaseColsEdited, setLeaseColsEdited] = useState(false);
-  const [leaseRead, setLeaseRead] = useState(true);
-  const [leaseWrite, setLeaseWrite] = useState(true);
-  const [leaseEdit, setLeaseEdit] = useState(true);
-  const [leaseDelete, setLeaseDelete] = useState(false);
-  const [ttlSeconds, setTtlSeconds] = useState(3600);
   const [issued, setIssued] = useState<LeaseResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [panelErr, setPanelErr] = useState("");
@@ -1619,12 +2474,11 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
       ),
   });
 
-  useEffect(() => {
-    const devB = q.data?.bindings.find((b) => b.lane === "dev_test");
-    if (!leaseColsEdited && devB?.allowed_collections?.length) {
-      setLeaseCollections(devB.allowed_collections.join(", "));
-    }
-  }, [q.data, leaseColsEdited]);
+  const teamQ = useQuery({
+    queryKey: ["team", orgId, project.repo],
+    queryFn: ({ signal }) =>
+      api<TeamRoster>(`${basePath}/team`, "GET", undefined, signal),
+  });
 
   const saveBinding = useMutation({
     mutationFn: ({
@@ -1642,13 +2496,10 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
         allowed_actions: allowedActions,
         allowed_collections: cols,
       }),
-    onSuccess: (saved) => {
+    onSuccess: () => {
       setPanelErr("");
       setSavedMsg(w.bindingSavedMsg);
       setUpstreamSecret("");
-      if (!leaseColsEdited && saved.allowed_collections?.length) {
-        setLeaseCollections(saved.allowed_collections.join(", "));
-      }
       void client.invalidateQueries({ queryKey });
     },
     onError: (err: Error) => {
@@ -1657,21 +2508,10 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
     },
   });
 
-  const mint = useMutation({
-    mutationFn: ({
-      targetLane,
-      scopes,
-      cols,
-    }: {
-      targetLane: "dev_test" | "prod";
-      scopes: string[];
-      cols: string[];
-    }) =>
-      api<LeaseResponse>(`${basePath}/leases`, "POST", {
+  const mintAuto = useMutation({
+    mutationFn: (targetLane: "dev_test" | "prod") =>
+      api<LeaseResponse>(`${basePath}/leases/auto`, "POST", {
         lane: targetLane,
-        ttl_seconds: ttlSeconds,
-        scopes,
-        collections: cols,
       }),
     onSuccess: (res) => {
       setPanelErr("");
@@ -1701,9 +2541,9 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
     );
 
   const isOwner = project.role === "owner";
-  const isReviewer = project.role === "reviewer";
   const canConfigureKeys = isOwner || project.role === "admin";
   const bindings = q.data.bindings;
+  const groups = teamQ.data?.groups ?? [];
   const hasDevBinding = bindings.some((b) => b.lane === "dev_test");
   const hasProdBinding = bindings.some((b) => b.lane === "prod");
 
@@ -1740,28 +2580,6 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
     }
     setPanelErr("");
     saveBinding.mutate({ allowedActions: actions, cols });
-  }
-
-  function requestLease(targetLane: "dev_test" | "prod") {
-    if (mint.isPending) return;
-    const cols = splitCollections(leaseCollections);
-    if (!cols.length) {
-      setPanelErr(w.leaseCollectionsEmptyError);
-      return;
-    }
-    const scopes: string[] = [];
-    if (leaseRead) scopes.push("read");
-    if (!isReviewer) {
-      if (leaseWrite) scopes.push("write");
-      if (leaseEdit) scopes.push("edit");
-      if (leaseDelete) scopes.push("delete");
-    }
-    if (!scopes.length) {
-      setPanelErr(w.leaseScopeEmptyError);
-      return;
-    }
-    setPanelErr("");
-    mint.mutate({ targetLane, scopes, cols });
   }
 
   return (
@@ -1930,80 +2748,55 @@ function KeysPanel({ orgId, project }: { orgId: string; project: ProjectItem }) 
         <h2>{w.mintHeading}</h2>
         {(canDevLease && hasDevBinding) || (canLiveLease && hasProdBinding) ? (
           <>
-            <div className="acs-form">
-              <label htmlFor="lease-collections">{w.leaseCollectionsLabel}</label>
-              <input
-                id="lease-collections"
-                placeholder={w.leaseCollectionsPlaceholder}
-                value={leaseCollections}
-                onChange={(e) => {
-                  setLeaseColsEdited(true);
-                  setLeaseCollections(e.target.value);
-                }}
-              />
+            <div className="acs-auto-lease-card">
+              <p>{w.autoLeaseSummary}</p>
+              {groups.length > 0 && (
+                <div className="row acs-pills">
+                  {groups.map((g) => (
+                    <span className="acs-pill ok" key={g.group_id}>
+                      {g.name} ·{" "}
+                      {(g.lease_policy?.collections ?? ["*"]).join(", ")} ·{" "}
+                      {(g.lease_policy?.actions ?? ["read"]).join("/")}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="row actions">
+                <Button type="button" variant="outline" onClick={onSwitchToTeam}>
+                  {w.manageGroupsBtn}
+                </Button>
+              </div>
+            </div>
 
-              <small>{w.leaseScopesLabel}</small>
-              <div className="row acs-invite-toggles">
-                <Toggle
-                  checkbox
-                  name={w.scopeRead}
-                  value={leaseRead}
-                  change={setLeaseRead}
-                />
-                {!isReviewer && (
-                  <>
-                    <Toggle
-                      checkbox
-                      name={w.scopeWrite}
-                      value={leaseWrite}
-                      change={setLeaseWrite}
-                    />
-                    <Toggle
-                      checkbox
-                      name={w.scopeEdit}
-                      value={leaseEdit}
-                      change={setLeaseEdit}
-                    />
-                    <Toggle
-                      checkbox
-                      name={w.scopeDelete}
-                      value={leaseDelete}
-                      change={setLeaseDelete}
-                    />
-                  </>
+            <details className="acs-guide-box">
+              <summary>
+                <KeyRound aria-hidden="true" />
+                <span>{w.manualScriptDrawer}</span>
+              </summary>
+              <p className="acs-muted-note">{w.manualScriptHint}</p>
+              <div className="row actions">
+                {canDevLease && hasDevBinding && (
+                  <sakuga-button
+                    disabled={mintAuto.isPending}
+                    onClick={() => mintAuto.mutate("dev_test")}
+                  >
+                    {mintAuto.isPending
+                      ? w.generatingTokenBtn
+                      : w.generateMyTokenBtn}
+                  </sakuga-button>
+                )}
+                {canLiveLease && hasProdBinding && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={mintAuto.isPending}
+                    onClick={() => mintAuto.mutate("prod")}
+                  >
+                    {w.createLiveLease}
+                  </Button>
                 )}
               </div>
-              <label htmlFor="lease-ttl">{w.leaseDurationLabel}</label>
-              <select
-                id="lease-ttl"
-                value={ttlSeconds}
-                onChange={(e) => setTtlSeconds(Number(e.target.value))}
-              >
-                <option value={900}>{w.ttl15m}</option>
-                <option value={3600}>{w.ttl1h}</option>
-                <option value={14400}>{w.ttl4h}</option>
-                <option value={86400}>{w.ttl24h}</option>
-              </select>
-            </div>
-            <div className="row actions">
-              {canDevLease && hasDevBinding && (
-                <sakuga-button
-                  disabled={mint.isPending}
-                  onClick={() => requestLease("dev_test")}
-                >
-                  {w.createWorkingLease}
-                </sakuga-button>
-              )}
-              {canLiveLease && hasProdBinding && (
-                <Button
-                  variant="outline"
-                  disabled={mint.isPending}
-                  onClick={() => requestLease("prod")}
-                >
-                  {w.createLiveLease}
-                </Button>
-              )}
-            </div>
+            </details>
           </>
         ) : (
           <p>{!bindings.length ? w.noBindingsHint : w.noRole}</p>
