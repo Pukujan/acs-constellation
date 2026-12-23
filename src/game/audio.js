@@ -35,7 +35,7 @@ let ac,
   musicBus,
   fxBus,
   theme,
-  silenced = false,
+  silenced = !sound.hasAttribute("checked"),
   lastSweep = -Infinity;
 function audioStart() {
   if (!ac) {

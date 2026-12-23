@@ -181,6 +181,33 @@ small,
   color: #635f83;
   font-size: 14px;
 }
+.demo-camera {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  cursor: pointer;
+}
+.demo-camera input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+  flex: none;
+}
+.home .camera-preview {
+  position: absolute;
+  right: 3vw;
+  bottom: 15%;
+  width: min(22vw, 300px, 32vh);
+  border-radius: 18px;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 5px var(--shadow);
+  transform: scaleX(-1);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .home .camera-preview { top: 15%; bottom: auto; }
+}
 #statusMsg {
   position: absolute;
   bottom: 14%;

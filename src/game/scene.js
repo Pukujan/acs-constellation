@@ -1241,6 +1241,23 @@ let worker,
   session = 0;
 const video = document.createElement("video");
 video.muted = video.playsInline = true;
+const demoCamera = document.getElementById("demoCamera");
+video.className = "camera-preview";
+video.setAttribute("aria-label", "Your camera");
+function previewCamera(show) {
+  if (show) cam.closest(".home").append(video);
+  else video.remove();
+  // A capturing tab only needs to know that the picture already includes video.
+  try {
+    navigator.mediaDevices?.setCaptureHandleConfig?.({
+      handle: show ? "camera-in-tab-v1" : "",
+      exposeOrigin: false,
+      permittedOrigins: show ? ["*"] : [],
+    });
+  } catch {
+    // Embeds and browsers without tab capture can still show the preview.
+  }
+}
 function off() {
   clearPose();
   session++;
@@ -1251,6 +1268,7 @@ function off() {
   held = beam = null;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
+  if (video.isConnected) previewCamera(false);
   video.srcObject = null;
   cam.querySelector("span").textContent = "Hand control";
   statusMsg.hidden = true;
@@ -1625,6 +1643,7 @@ function processHands(list, time, gestures = [], sides = []) {
 }
 cam.onclick = () => {
   if (cam.querySelector("span").textContent === "Stop camera") return off();
+  demoCamera.checked = false;
   consent.showModal();
 };
 allow.onclick = async () => {
@@ -1648,9 +1667,15 @@ allow.onclick = async () => {
       return;
     }
     stream = s;
+    const track = s.getVideoTracks()[0];
+    track.onended = () => { if (stream === s) off(); };
     video.srcObject = s;
     await video.play();
     if (token !== session) return;
+    if (demoCamera.checked) {
+      previewCamera(true);
+      track.enabled = !document.hidden;
+    } else if (document.hidden) return off();
     message("Starting hand tracking…");
     const w = (worker = runWorker());
     stop = false;
@@ -1700,7 +1725,10 @@ allow.onclick = async () => {
   }
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && stream) off();
+  if (!stream) return;
+  // The presenter switches tabs to start the recorder. Pause frames while away.
+  if (video.isConnected) stream.getVideoTracks()[0].enabled = !document.hidden;
+  else if (document.hidden) off();
 });
 
 window.onresize = build;

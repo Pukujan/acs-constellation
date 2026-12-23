@@ -2,6 +2,7 @@
   "title": "Agent Coordination System",
   "headline": ["Many agents.", "One team!"],
   "hint": "Strike a mountain to uncover its story.",
+  "demoCamera": "Show my camera in this tab for screen sharing",
   "camera": "Show either or both open palms, each on its own side. Sweep, then make a fist. On a phone, use one hand. Video stays on this device. Movement trails last up to five seconds.",
   "intro": "ACS gives everyone’s coding tools the same project rules and brings their changes together for human review.",
   "invite": "A GitHub invite connects your tools to ACS and Studio Kit. The project owner controls data access and publishing separately.",

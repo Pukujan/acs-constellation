@@ -119,7 +119,7 @@ function Home() {
         </div>
         <div className="group controls">
           <label>
-            Sound <sakuga-toggle id="sound" checked label="Sound" />
+            Sound <sakuga-toggle id="sound" label="Sound" />
           </label>
           <button id="cam">
             <Hand />
@@ -145,6 +145,10 @@ function Home() {
         <form method="dialog">
           <h2>{copy.hands}</h2>
           <p>{copy.camera}</p>
+          <label className="demo-camera">
+            <input type="checkbox" id="demoCamera" autoComplete="off" />
+            {copy.demoCamera}
+          </label>
           <div className="row">
             <button>Cancel</button>
             <button id="allow" type="button" className="cta">
