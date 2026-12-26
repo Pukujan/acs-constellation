@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  UserMinus,
   Users,
   X,
 } from "lucide-react";
@@ -107,7 +108,7 @@ type TeamMember = {
   projects: Record<
     string,
     {
-      role: RoleName;
+      role: RoleName | null;
       group_id?: string | null;
       group_name?: string | null;
       lease_policy?: LeasePolicy;
@@ -150,6 +151,7 @@ type BindingItem = {
 type LeaseResponse = {
   lease_id: string;
   lease_token: string;
+  expires_at: number;
   lane: "dev_test" | "prod";
   scopes: string[];
   collections?: string[];
@@ -179,6 +181,7 @@ type McpTokenResponse = {
   handle: string;
   mcp_url: string;
   expires_at: number;
+  github_context_expires_at?: number | null;
 };
 
 const client = new QueryClient({
@@ -665,7 +668,9 @@ function Desk({
             <TabsContent value="team">
               <h1>{w.tabTeam}</h1>
               <TeamPanel
+                key={JSON.stringify([effectiveOrgId, project.repo])}
                 orgId={effectiveOrgId}
+                orgName={activeOrg?.name ?? effectiveOrgId}
                 project={project}
                 viewerRole={activeOrg?.base_role ?? project.role}
               />
@@ -673,6 +678,7 @@ function Desk({
             <TabsContent value="keys">
               <h1>{w.tabKeys}</h1>
               <KeysPanel
+                key={JSON.stringify([effectiveOrgId, project.repo])}
                 orgId={effectiveOrgId}
                 project={project}
                 onSwitchToTeam={() => setTab("team")}
@@ -1380,10 +1386,12 @@ function formatTtlLabel(sec: number): string {
 
 function TeamPanel({
   orgId,
+  orgName,
   project,
   viewerRole,
 }: {
   orgId: string;
+  orgName: string;
   project: ProjectItem;
   viewerRole: RoleName;
 }) {
@@ -1429,6 +1437,8 @@ function TeamPanel({
 
   const [panelErr, setPanelErr] = useState("");
   const [govMsg, setGovMsg] = useState("");
+  const [removeTarget, setRemoveTarget] = useState("");
+  const removalDialog = useRef<HTMLDialogElement>(null);
 
   const canManage = viewerRole === "owner" || viewerRole === "admin";
   const isOwner = viewerRole === "owner";
@@ -1468,7 +1478,11 @@ function TeamPanel({
       setGovMsg(
         res.branch_protection_status === "plan_gated"
           ? w.governancePlanGatedNote
-          : w.governanceAppliedMsg,
+          : res.pr_url || res.branch_protection_status === "pending_merge"
+            ? w.governanceNeedsReview
+            : res.ready
+              ? w.governanceAppliedMsg
+              : w.governanceUnconfirmed,
       );
       void client.invalidateQueries({ queryKey: govKey });
     },
@@ -1548,6 +1562,19 @@ function TeamPanel({
     onSuccess: () => setPanelErr(""),
     onError: (err: Error) => setPanelErr(err.message || w.unsaved),
     onSettled: () => client.invalidateQueries({ queryKey }),
+  });
+
+  const removeMember = useMutation({
+    mutationFn: (handle: string) =>
+      api(`orgs/${orgId}/members/${encodeURIComponent(handle)}`, "DELETE"),
+    onSuccess: (_, handle) => {
+      removalDialog.current?.close();
+      if (editingMemberHandle === handle) setEditingMemberHandle(null);
+      client.setQueryData<TeamRoster>(queryKey, (roster) =>
+        roster && { ...roster, members: roster.members.filter((m) => m.handle !== handle) },
+      );
+      void client.invalidateQueries({ queryKey: ["team", orgId] });
+    },
   });
 
   if (q.isPending) return <p role="status">Loading…</p>;
@@ -1830,11 +1857,11 @@ function TeamPanel({
                 </span>
               ))}
             </div>
-            {govQ.data.pr_url && (
+            {(govQ.data.pr_url || (applyGov.data?.repo === project.repo && applyGov.data.pr_url)) && (
               <p className="acs-muted-note">
                 <a
                   className="acs-guide-link"
-                  href={govQ.data.pr_url}
+                  href={govQ.data.pr_url ?? applyGov.data?.pr_url ?? undefined}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -2171,6 +2198,50 @@ function TeamPanel({
 
       <section className="acs-key-section">
         <h2>{w.teammatesHeading}</h2>
+        {removeMember.isSuccess && (
+          <div className="acs-success-banner" role="status">
+            <Check aria-hidden="true" />
+            <span>{w.memberRemoved.replace("{handle}", removeTarget).replace("{org}", orgName)}</span>
+          </div>
+        )}
+        <dialog
+          ref={removalDialog}
+          className="acs-dialog acs-remove-dialog"
+          aria-labelledby="remove-member-title"
+          aria-describedby="remove-member-impact"
+          onCancel={(event) => {
+            if (removeMember.isPending) event.preventDefault();
+          }}
+        >
+          <h2 id="remove-member-title">
+            {w.removeMemberTitle.replace("{handle}", removeTarget).replace("{org}", orgName)}
+          </h2>
+          <div id="remove-member-impact">
+            <p>{w.removeMemberImpact}</p>
+            <p>{w.removeMemberBoundary}</p>
+          </div>
+          {removeMember.isError && (
+            <ErrorBanner message={removeMember.error.message || w.unsaved} />
+          )}
+          <div className="row actions">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={removeMember.isPending}
+              onClick={() => removalDialog.current?.close()}
+            >
+              {w.cancelBtn}
+            </Button>
+            <button
+              type="button"
+              className="acs-confirm-remove"
+              disabled={removeMember.isPending}
+              onClick={() => removeMember.mutate(removeTarget)}
+            >
+              {removeMember.isPending ? w.removingMember : w.removeMemberConfirm}
+            </button>
+          </div>
+        </dialog>
         <div className="person acs-team-grid">
           <strong>GitHub</strong>
           <small>{w.colDev}</small>
@@ -2181,8 +2252,9 @@ function TeamPanel({
         {q.data.members.map((m) => {
           const proj = m.projects[project.repo];
           if (!proj) return null;
-          const memberIsOwner = proj.role === "owner";
-          const memberIsReviewer = proj.role === "reviewer";
+          const memberIsOwner = m.base_role === "owner";
+          const memberIsReviewer = (proj.role ?? m.base_role) === "reviewer";
+          const canRemove = isOwner || m.base_role === "collaborator" || m.base_role === "reviewer";
           const perms = proj.permissions;
           const policy = proj.lease_policy ?? {
             actions: ["read", "write", "edit"],
@@ -2198,7 +2270,7 @@ function TeamPanel({
                 <strong>
                   @{m.handle}
                   <small>
-                    {ROLE_LABEL[proj.role]}
+                    {proj.role ? ROLE_LABEL[proj.role] : w.unassignedRole}
                     {proj.group_name ? ` · ${proj.group_name}` : ""}
                   </small>
                 </strong>
@@ -2314,6 +2386,21 @@ function TeamPanel({
                         >
                           <KeyRound /> {w.editLeaseBtn}
                         </button>
+                        {canRemove && (
+                          <button
+                            type="button"
+                            className="acs-mini-btn acs-remove-member"
+                            aria-label={`${w.removeMember} @${m.handle}`}
+                            disabled={togglePerm.isPending || removeMember.isPending}
+                            onClick={() => {
+                              removeMember.reset();
+                              setRemoveTarget(m.handle);
+                              removalDialog.current?.showModal();
+                            }}
+                          >
+                            <UserMinus aria-hidden="true" /> {w.removeMember}
+                          </button>
+                        )}
                       </div>
                     )}
                   </>
@@ -2379,7 +2466,7 @@ function TeamPanel({
                   <div className="row actions">
                     <sakuga-button
                       disabled={togglePerm.isPending}
-                      onClick={() => submitMemberLease(m, proj.role)}
+                      onClick={() => submitMemberLease(m, proj.role ?? m.base_role)}
                     >
                       {togglePerm.isPending ? w.savingBtn : w.saveLeaseBtn}
                     </sakuga-button>
@@ -2627,7 +2714,7 @@ function KeysPanel({
   const q = useQuery({
     queryKey,
     queryFn: ({ signal }) =>
-      api<{ bindings: BindingItem[] }>(
+      api<{ bindings: BindingItem[]; review_tools_available?: boolean }>(
         `${basePath}/bindings`,
         "GET",
         undefined,
@@ -2719,6 +2806,11 @@ function KeysPanel({
   const isOwner = project.role === "owner";
   const canConfigureKeys = isOwner || project.role === "admin";
   const bindings = q.data.bindings;
+  const reviewTools = q.data.review_tools_available !== true
+    ? { icon: AlertCircle, title: w.reviewToolsMissing, detail: w.reviewToolsMissingDetail, tone: "unknown" }
+    : project.role === "reviewer"
+      ? { icon: LockKeyhole, title: w.reviewToolsReadOnly, detail: w.reviewToolsReadOnlyDetail, tone: "review" }
+      : { icon: Users, title: w.reviewToolsAvailable, detail: w.reviewToolsAvailableDetail, tone: "available" };
   const groups = teamQ.data?.groups ?? [];
   const hasDevBinding = bindings.some((b) => b.lane === "dev_test");
   const hasProdBinding = bindings.some((b) => b.lane === "prod");
@@ -2831,12 +2923,14 @@ function KeysPanel({
             <label htmlFor="bind-secret">{w.bindSecretLabel}</label>
             <input
               id="bind-secret"
+              aria-describedby="bind-secret-notice"
               type="password"
               autoComplete="off"
               placeholder={w.bindSecretPlaceholder}
               value={upstreamSecret}
               onChange={(e) => setUpstreamSecret(e.target.value)}
             />
+            <small id="bind-secret-notice">{w.savedKeyNotice}</small>
 
             <label htmlFor="bind-collections">{w.bindCollectionsLabel}</label>
             <input
@@ -2981,6 +3075,9 @@ function KeysPanel({
         {issued && (
           <div className="review acs-lease-card">
             <small>{w.leaseNote}</small>
+            <time dateTime={new Date(issued.expires_at * 1000).toISOString()}>
+              {w.leaseExpires} {new Date(issued.expires_at * 1000).toLocaleString()}
+            </time>
             <div className="row acs-pills">
               {(issued.collections ?? ["*"]).map((c) => (
                 <span className="acs-pill ok" key={c}>
@@ -3022,7 +3119,13 @@ function KeysPanel({
         <Endpoint />
 
         <div className="acs-mcp-connect-box">
-          <p className="acs-muted-note">{w.mcpConnectHint}</p>
+          <div role="status" className="acs-review-status" data-tone={reviewTools.tone}>
+            <reviewTools.icon aria-hidden="true" />
+            <div>
+              <strong>{reviewTools.title}</strong>
+              <p>{reviewTools.detail}</p>
+            </div>
+          </div>
           <div className="row actions">
             <Button
               type="button"
@@ -3041,10 +3144,6 @@ function KeysPanel({
                     acs: {
                       command: "acs-mcp-bridge",
                       args: [],
-                      env: {
-                        ACS_MCP_URL: mcpConfig.mcp_url,
-                        ACS_MCP_TOKEN: mcpConfig.token,
-                      },
                     },
                   },
                 },
@@ -3055,17 +3154,24 @@ function KeysPanel({
                 "[mcp_servers.acs]",
                 'command = "acs-mcp-bridge"',
                 "args = []",
-                `env = { ACS_MCP_URL = "${mcpConfig.mcp_url}", ACS_MCP_TOKEN = "${mcpConfig.token}" }`,
               ].join("\n");
               return (
                 <div className="acs-mcp-snippets">
+                  <p className="acs-muted-note">{w.mcpConnectHint}</p>
+                  {mcpConfig.github_context_expires_at !== undefined && (
+                    <p className="acs-muted-note">
+                      {mcpConfig.github_context_expires_at
+                        ? `${w.githubReadUntil} ${new Date(mcpConfig.github_context_expires_at * 1000).toLocaleString()}`
+                        : w.githubReadMissing}
+                    </p>
+                  )}
                   <div>
                     <small>{w.mcpTokenLabel}</small>
                     <div className="endpoint">
-                      <code>{mcpConfig.token}</code>
+                      <code>{w.privateSignIn}</code>
                       <button
                         type="button"
-                        aria-label={w.copyText}
+                        aria-label={w.copySignIn}
                         onClick={async () => {
                           await navigator.clipboard?.writeText(mcpConfig.token);
                           setCopiedSnippet("token");
