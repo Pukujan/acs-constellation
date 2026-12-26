@@ -692,7 +692,7 @@ summary {
 }
 @media (max-width: 820px) {
   .acs-team-grid {
-    grid-template-columns: minmax(0, 1fr) repeat(4, minmax(40px, 1fr));
+    grid-template-columns: minmax(86px, 1.4fr) repeat(4, minmax(40px, 1fr));
     gap: 4px;
     font-size: 11px;
   }
@@ -1037,6 +1037,34 @@ summary {
   padding-top: 14px;
   border-top: 1px dashed var(--line);
 }
+.acs-review-status {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: #f5f3ff;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.acs-review-status > svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.acs-review-status p {
+  font-size: 14px;
+  margin: 4px 0 0;
+}
+.acs-review-status[data-tone="unknown"] {
+  background: #fffaeb;
+  border-color: #edd29b;
+}
+.acs-review-status[data-tone="available"] {
+  background: #f0fdf4;
+  border-color: #b6dfc5;
+}
 .acs-mcp-snippets {
   display: grid;
   gap: 12px;
@@ -1187,6 +1215,37 @@ summary {
   flex-wrap: wrap;
   gap: 8px;
   padding: 4px 0 4px;
+}
+.acs-member-lease-bar .acs-side-actions {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.acs-member-lease-bar select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  font-size: 14px;
+}
+.acs-remove-member {
+  color: #991b1b;
+}
+.acs-remove-member:hover {
+  background: #fef2f2;
+}
+.acs-remove-dialog .actions {
+  margin: 20px 0 0;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.acs-remove-dialog p {
+  margin: 14px 0;
+}
+.acs-confirm-remove {
+  background: #b91c1c;
+  color: white;
+}
+.acs-confirm-remove:hover {
+  background: #991b1b;
 }
 .acs-member-lease-editor {
   margin: 8px 0 4px;

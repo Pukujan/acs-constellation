@@ -19,9 +19,9 @@ export const words = {
   noBindingsHint:
     "Your team roles and GitHub repository scopes already work without an Octo key. Add an Octo workspace key above whenever you want shared memory or collection-scoped leases.",
   managed:
-    "Roles and scopes take effect immediately across this workspace and local dev leases.",
+    "To end development data access, turn off both Dev & Test and Auto Lease. Removing a teammate ends access across this organization.",
   ownerBoundary:
-    "Owner only: server management, destructive deletes, and raw root keys stay isolated from teammates.",
+    "Only the owner can grant Live App access. ACS never shares the saved Octo key with teammates.",
   inviteHeading: "Invite teammate",
   inviteInputLabel: "GitHub handle or email",
   invitePlaceholder: "@jordan-dev or email",
@@ -29,12 +29,22 @@ export const words = {
   sendInvite: "Send invite",
   pendingHeading: "Pending invites",
   revokeBtn: "Revoke",
+  unassignedRole: "No project access",
+  removeMember: "Remove",
+  removeMemberTitle: "Remove @{handle} from {org}?",
+  removeMemberImpact:
+    "They’ll lose access to every ACS project in this organization. ACS will revoke their leases and cancel pending invites they sent or received.",
+  removeMemberBoundary: "GitHub access and other ACS organizations stay unchanged.",
+  removeMemberConfirm: "Remove teammate",
+  removingMember: "Removing…",
+  memberRemoved: "Removed @{handle} from {org}.",
   keysIntro:
-    "Octo is optional — GitHub-only team roles and repository scopes already work without a key. Save your project’s Octo workspace key here whenever you want shared agent memory and collection-scoped working leases.",
+    "Connect Octo for shared project memory. Team roles and GitHub access work without it.",
   octoGuideSummary: "Need an Octo workspace key? See 3-step setup",
   octoGuideStep1: "Open hosted Octo (octodb.design-bakery.com) or your own self-hosted Octo server and sign in.",
   octoGuideStep2: "Create a workspace for this project and copy an Octo workspace key (octo_live_ws_...) from workspace settings.",
-  octoGuideStep3: "Paste the key below, choose allowed collections and actions, and click Save key & scopes. Teammates only receive short-lived working leases, never your raw key.",
+  octoGuideStep3: "Save the key below, then grant access in Team & Scopes. For automatic project context, allow reads on dev_memory for decisions and dev_decisions for linked tasks in both places.",
+  savedKeyNotice: "ACS stores this key in its server database. Anyone with database access can read it. Use a dedicated project key.",
   octoGuideLinkLabel: "Open hosted Octo",
   octoGuideUrl: "https://octodb.design-bakery.com",
   bindKeyHeading: "Connect project Octo key",
@@ -62,15 +72,15 @@ export const words = {
   bindSecretEmptyError: "Enter an Octo workspace key first.",
   bindCollectionsEmptyError: "Enter allowed collections or * for all first.",
   bindScopeEmptyError: "Select at least one allowed action.",
-  mintHeading: "Automatic teammate leases",
+  mintHeading: "Working leases",
   autoLeaseSummary:
-    "Teammates automatically receive short-lived working leases from this project’s Octo key matching their saved team group or custom scope in Team & Scopes.",
+    "ACS uses temporary leases for agent requests to Octo and revokes them afterward. Each request can use only the collections and actions allowed by both the project key and your team permissions.",
   manageGroupsBtn: "Manage groups & teammates",
   manualScriptDrawer: "Need a one-off manual token for local scripts?",
   generateMyTokenBtn: "Generate my scoped token",
   generatingTokenBtn: "Generating…",
   manualScriptHint:
-    "Creates a short-lived token scoped strictly to your own account and active project permissions.",
+    "A script lease stays active until it expires or is revoked. Reducing your permissions restricts existing leases immediately.",
   leaseScopesLabel: "Lease actions",
   leaseCollectionsLabel: "Lease collections / namespaces",
   leaseCollectionsPlaceholder: "dev_memory, test_*",
@@ -87,11 +97,12 @@ export const words = {
   createLiveLease: "Create Live App lease",
   copyLease: "Copy lease",
   copiedLease: "Copied",
-  leaseNote: "Copy this working lease now — it will not be shown again.",
+  leaseNote: "Copy this lease now. It’s shown only once.",
+  leaseExpires: "Expires",
   noRole: "Ask the organization owner to enable access for this lane.",
   serverAddressHeading: "Shared ACS server address",
   serverAddressHint:
-    "Use this address in your local dev environment with your GitHub login and working lease.",
+    "Connect your coding app with a personal ACS token. ACS handles temporary Octo leases for you.",
   colDev: "Dev & Test",
   colLease: "Auto Lease",
   colLive: "Live App",
@@ -191,15 +202,19 @@ export const words = {
   governanceHeading: "Repository governance & visuals",
   governanceIntro:
     "Check whether this repository enforces the plain pull-request card, live ACS server rules, before-and-after visuals, and branch protection.",
-  governanceReadyBadge: "Protected & enforced",
+  governanceReadyBadge: "Required checks detected",
   governanceSetupBadge: "Needs setup",
-  governanceApplyBtn: "Enable full governance on GitHub",
+  governanceApplyBtn: "Set up GitHub checks",
   governanceApplyingBtn: "Enabling on GitHub…",
   governanceAppliedMsg:
-    "Governance templates, live rules, and checks updated on GitHub.",
+    "GitHub reports the required checks and review rule.",
+  governanceNeedsReview:
+    "Review the setup pull request. After it merges, run setup again to require the new checks.",
+  governanceUnconfirmed:
+    "The required checks could not be confirmed. Existing rules were preserved.",
   governanceOpenPrLink: "Open governance pull request",
   governancePlanGatedNote:
-    "Files and workflows were installed. Branch rulesets require a public repository or upgraded GitHub plan.",
+    "GitHub did not allow the branch rules. Check the repository plan and administrator access.",
   govCheckPrTemplate: "Pull-request template",
   govCheckAgentsRules: "Shared agent rules",
   govCheckPrReview: "Strict PR review & receipts",
@@ -210,8 +225,21 @@ export const words = {
     "Reconnect GitHub with repository permission to inspect or enable governance checks.",
   mcpConnectBtn: "Generate my coding-app config",
   mcpConnectingBtn: "Generating config…",
+  reviewToolsMissing: "Shared task claims are unconfirmed",
+  reviewToolsMissingDetail:
+    "You can still connect your app. Creating another token won’t enable automatic drafts.",
+  reviewToolsReadOnly: "You can review this project",
+  reviewToolsReadOnlyDetail:
+    "Your reviewer role lets you read the work. Only contributors can claim tasks and send drafts.",
+  reviewToolsAvailable: "This server offers shared task claims",
+  reviewToolsAvailableDetail:
+    "Automatic drafts also need GitHub write access, project enrollment and app hooks.",
   mcpConnectHint:
-    "Creates a personal 30-day server token tied to your GitHub login and saved team groups. Store it safely — it is shown once.",
+    "Run acs-mcp-bridge --sign-in in a private terminal. Copy your personal token below and paste it at the hidden prompt. Your coding apps share this sign-in.",
+  privateSignIn: "Personal token hidden",
+  copySignIn: "Copy my personal sign-in token",
+  githubReadUntil: "GitHub context expires by",
+  githubReadMissing: "GitHub project reads need a fresh connection with repository access.",
   mcpTokenLabel: "Personal coding-app token (30 days)",
   mcpAntigravityLabel: "Antigravity & Claude Code config",
   mcpCodexLabel: "Codex config",
